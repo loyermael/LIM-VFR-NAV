@@ -1,0 +1,74 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette vol (nuit, ligne de vol, alertes)</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+html:has(body.index){height:auto}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;text-transform:uppercase;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.opts{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 32px;background:var(--paper-2);padding:12px 0;border-bottom:var(--rule-line)}
+.opts div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0}figcaption{font-weight:600;margin-bottom:8px}
+iframe{border:2px solid var(--ink);display:block;width:379px;height:816px;max-width:100%}
+/* Carte schématique : le jour reprend les teintes de la carte OACI de l'app ; la nuit est la proposition. */
+.fakemap{--land:#fff;--sea:#cfe8f4;--hill:#fbe9b5;--river:#5fa8cf;--town:#fff200;--town-e:#b07a00;--txt:#222;--halo:#fff;--ctr:#1d46a6;--res:#e8202a;--rt:#c2188c;--rtc:#4d0a3a;position:absolute;inset:0}
+.after.nuit .fakemap{--land:#1b2226;--sea:#0d1821;--hill:#2a2c24;--river:#3f6f8c;--town:#6b6420;--town-e:#8f8640;--txt:#d8dde0;--halo:#1b2226;--ctr:#7aa9ff;--res:#ff7a66;--rt:#ff6fd0;--rtc:#12060e}
+.fakemap svg{width:100%;height:100%;display:block}
+.attrib{position:absolute;right:4px;bottom:4px;z-index:1;font-size:12px;background:var(--field);color:var(--ink-muted);padding:2px 6px}
+/* Propositions */
+.after{--caution-ink:#944600}
+.after.nuit{--caution-ink:#f0a030}
+.after .statusbanner.lvl-caution b,.after .ls-chip:not(.ok),.after .sp-chip.unknown,.after .sp-st.unknown{color:var(--caution-ink)}
+.after .ls-chip,.after .sp-st{font-size:14px}.after .sp-chip{font-size:14px}.after .sb-text{font-size:16px}
+.after button[aria-pressed='true']{box-shadow:none}
+.after .mapctl button[aria-pressed='true']{box-shadow:var(--shadow-pop)}
+.after .maptop .routechip-wrap{flex:1 1 auto}
+.nightbtn{position:absolute;right:12px;top:calc(12px + 56px + 12px);z-index:2;width:56px;min-height:56px;padding:0;display:grid;place-items:center;box-shadow:var(--shadow-pop)}
+.flightline .fl-next{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--route-ink)}
+.flightline span{white-space:nowrap}.flightline .icon{flex:none}
+.demo{display:grid;gap:12px}.demo h3{margin:4px 0 0}
+.demo .line{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:var(--rule-hair);padding-top:12px}
+</style></head><body><script>
+const ICONS={"navigation":[["polygon",{"points":"3 11 22 2 13 21 11 13 3 11"}]],"route":[["circle",{"cx":"6","cy":"19","r":"3"}],["path",{"d":"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"}],["circle",{"cx":"18","cy":"5","r":"3"}]],"ellipsis":[["circle",{"cx":"12","cy":"12","r":"1"}],["circle",{"cx":"19","cy":"12","r":"1"}],["circle",{"cx":"5","cy":"12","r":"1"}]],"layers":[["path",{"d":"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"}],["path",{"d":"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"}],["path",{"d":"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"}]],"plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"minus":[["path",{"d":"M5 12h14"}]],"locate-fixed":[["line",{"x1":"2","x2":"5","y1":"12","y2":"12"}],["line",{"x1":"19","x2":"22","y1":"12","y2":"12"}],["line",{"x1":"12","x2":"12","y1":"2","y2":"5"}],["line",{"x1":"12","x2":"12","y1":"19","y2":"22"}],["circle",{"cx":"12","cy":"12","r":"7"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"pencil":[["path",{"d":"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"}],["path",{"d":"m15 5 4 4"}]],"chart-line":[["path",{"d":"M3 3v16a2 2 0 0 0 2 2h16"}],["path",{"d":"m19 9-5 5-4-4-3 3"}]],"compass":[["path",{"d":"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"}],["circle",{"cx":"12","cy":"12","r":"10"}]],"arrow-left":[["path",{"d":"m12 19-7-7 7-7"}],["path",{"d":"M19 12H5"}]],"clipboard-list":[["rect",{"width":"8","height":"4","x":"8","y":"2","rx":"1","ry":"1"}],["path",{"d":"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"}],["path",{"d":"M12 11h4"}],["path",{"d":"M12 16h4"}],["path",{"d":"M8 11h.01"}],["path",{"d":"M8 16h.01"}]],"fuel":[["line",{"x1":"3","x2":"15","y1":"22","y2":"22"}],["line",{"x1":"4","x2":"14","y1":"9","y2":"9"}],["path",{"d":"M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"}],["path",{"d":"M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"}]],"scroll-text":[["path",{"d":"M15 12h-5"}],["path",{"d":"M15 8h-5"}],["path",{"d":"M19 17V5a2 2 0 0 0-2-2H4"}],["path",{"d":"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"}]],"chevron-right":[["path",{"d":"m9 18 6-6-6-6"}]],"chevron-down":[["path",{"d":"m6 9 6 6 6-6"}]],"diamond-alert":[["path",{"d":"M12 2 22 12 12 22 2 12Z"}],["path",{"d":"M12 8v5"}],["path",{"d":"M12 16h.01"}]],"circle-check":[["circle",{"cx":"12","cy":"12","r":"10"}],["path",{"d":"m9 12 2 2 4-4"}]],"triangle-alert":[["path",{"d":"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}],["path",{"d":"M12 9v4"}],["path",{"d":"M12 17h.01"}]],"sun":[["circle",{"cx":"12","cy":"12","r":"4"}],["path",{"d":"M12 2v2"}],["path",{"d":"M12 20v2"}],["path",{"d":"m4.93 4.93 1.41 1.41"}],["path",{"d":"m17.66 17.66 1.41 1.41"}],["path",{"d":"M2 12h2"}],["path",{"d":"M20 12h2"}],["path",{"d":"m6.34 17.66-1.41 1.41"}],["path",{"d":"m19.07 4.93-1.41 1.41"}]],"moon":[["path",{"d":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"}]]};
+const I=(n,s=20)=>'<svg class="icon" viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(ICONS[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),AFTER=Q.get('v')==='after',NIGHT=Q.get('theme')==='nuit',GPS=Q.get('gps')||'ok',ROUTE=Q.get('route')!=='non';
+if(NIGHT)document.documentElement.dataset.theme='dark';
+const LOST=GPS==='perdu';
+function toolbar(){const b=(i,l,on,c='')=>'<button class="has-icon '+c+'" aria-pressed="'+!!on+'">'+I(i)+l+'</button>';return '<nav class="toolbar">'+b('navigation','Direct',0,'btn-critical')+b('route','Route',S!=='carte','sep')+b('ellipsis','Plus',0,'sep')+'</nav>'}
+function grid(){const n=ROUTE&&!LOST;const c=[['Vitesse sol','kt',LOST?'---':'90'],['Route','°M',LOST?'---':'097'],['Prochain point','',ROUTE?'WPT02':'---'],['ALT QNH 1013','ft',LOST?'---':'3281'],['Relèvement','°M',n?'102':'---'],['Distance · temps','NM',n?'12.4':'---']];
+  return '<footer class="datagrid'+(GPS==='faible'?' stale':'')+'">'+c.map(([l,u,v])=>'<div class="cell"><div class="label"><span>'+l+'</span>'+(u?'<span>'+u+'</span>':'')+'</div><div class="value">'+v+'</div></div>').join('')+'</footer>'}
+function line(){
+  const v=(x,u)=>'<span>'+x+'<small>'+u+'</small></span>';
+  const body=LOST?'<b class="fl-lost">'+I('triangle-alert')+'GPS PERDU</b>':AFTER&&ROUTE?'<span class="fl-next">WPT02</span>'+v('12.4','NM')+v('3281','ft'):v('90','kt')+v('097','°M')+v('3281','ft');
+  return '<button class="flightline'+(GPS==='faible'?' stale':'')+'" aria-label="Revenir à la carte">'+body+I('chevron-right')+'</button>'}
+function carte(){
+  const route=ROUTE?'<path d="M95 440 200 300 330 190" fill="none" stroke="var(--rtc)" stroke-width="9" opacity=".7"/><path d="M95 440 200 300 330 190" fill="none" stroke="var(--rt)" stroke-width="5"/>':'';
+  const art='<div class="fakemap"><svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice"><rect width="400" height="600" fill="var(--land)"/><path d="M0 0H120L80 90 30 130 0 220Z" fill="var(--sea)"/><path d="M400 600H210L270 540 350 520 400 470Z" fill="var(--sea)"/><path d="M400 210 320 260 330 400 400 440Z" fill="var(--hill)"/><path d="M150 360 220 330 260 420 190 480Z" fill="var(--hill)"/><path d="M60 230 150 210 240 270 310 150M230 520 250 420 300 330" fill="none" stroke="var(--river)" stroke-width="2"/><circle cx="290" cy="330" r="62" fill="var(--ctr)" fill-opacity=".1" stroke="var(--ctr)" stroke-width="3"/><path d="M110 470 190 455 215 530 130 550Z" fill="var(--res)" fill-opacity=".08" stroke="var(--res)" stroke-width="3"/><g fill="var(--town)" stroke="var(--town-e)"><circle cx="140" cy="395" r="7"/><circle cx="285" cy="325" r="9"/><circle cx="215" cy="180" r="6"/></g><g font-family="IBM Plex Sans" font-size="14" fill="var(--txt)" stroke="var(--halo)" stroke-width="4" paint-order="stroke"><text x="152" y="400">Ville A</text><text x="262" y="350">Ville B</text><text x="225" y="176">Ville C</text></g>'+route+'<path d="M200 284l6 14 14 6-14 4-3 12h-6l-3-12-14-4 14-6z" fill="var(--signal)" stroke="var(--land)"/></svg></div>';
+  const chip=AFTER&&GPS==='ok'?'':'<div class="gps-chip gps-'+({ok:'ok',faible:'weak',perdu:'lost'})[GPS]+'"><span class="dot"></span>GPS '+({ok:'OK',faible:'FAIBLE',perdu:'PERDU'})[GPS]+'</div>';
+  const rc=ROUTE?'<div class="routechip-wrap"><button class="routechip">'+I('route',16)+'<span class="routechip-name">Route d\'essai</span>'+I('chevron-down',16)+'</button></div>':'';
+  const ctl='<button class="layersbtn" aria-label="Calques">'+I('layers',24)+'</button>'+(AFTER?'<button class="nightbtn" aria-label="'+(NIGHT?'Passer en mode jour':'Passer en mode nuit')+'">'+I(NIGHT?'sun':'moon',24)+'</button>':'')+'<div class="mapctl">'+[['plus','Zoom avant'],['minus','Zoom arrière'],['locate-fixed','Centrer',1],['pencil','Tracer'],['chart-line','Profil'],['compass','Orientation']].map(([i,l,on])=>'<button aria-label="'+l+'" aria-pressed="'+!!on+'">'+I(i,24)+'</button>').join('')+'</div>';
+  return '<div class="stage">'+art+'<div class="maptop">'+chip+rc+'</div>'+ctl+'<div class="attrib">© OpenStreetMap · OpenFreeMap</div></div>'+grid()}
+const tabs=on=>'<nav class="tabs">'+[['route','Route'],['clipboard-list','Log'],['fuel','Carburant'],['layers','Espaces'],['scroll-text','NOTAM']].map(([i,l],k)=>'<button class="tabbtn"'+(k===on?' aria-current="page"':'')+'>'+I(i)+'<span>'+l+'</span></button>').join('')+'</nav>';
+const screen=(t,body,on)=>'<div class="stage"><section class="screen"><header class="screen-head"><button class="has-icon icon-only" aria-label="Retour">'+I('arrow-left')+'</button><h2>'+t+'</h2></header>'+body+tabs(on)+'</section></div>'+line();
+const banner=(l,i,t,x)=>'<div class="statusbanner lvl-'+l+'">'+I(i,24)+'<div class="sb-text"><b>'+t+'</b>'+x+'</div></div>';
+const alertes=()=>screen('Carburant','<div class="navscreen demo">'+banner('caution','diamond-alert','Marge faible','<span>Il reste 2 L au-dessus du minimum.</span>')+banner('ok','circle-check','Carburant suffisant','<span>Il reste 14 L au-dessus du minimum.</span>')+'<h3>Dans le log</h3><div class="line"><span>Carburant à l\'arrivée</span><span class="ls-chip">'+I('diamond-alert',16)+'MARGE FAIBLE</span></div><h3>Dans les espaces</h3><div class="sp-sum"><span class="sp-chip inside">'+I('triangle-alert',16)+'2 dans ta route</span><span class="sp-chip unknown">'+I('diamond-alert',16)+'1 à vérifier</span></div><h3>Choix sélectionné</h3><div class="choices"><button aria-pressed="false">10 NM</button><button aria-pressed="true">20 NM</button><button aria-pressed="false">40 NM</button></div></div>',2);
+const ligne=()=>screen('Espaces traversés','<div class="navscreen demo"><p class="muted">Regarde la ligne tout en bas de l\'écran.</p></div>',3);
+if(S){
+  document.body.className=(AFTER?'after':'before')+(NIGHT?' nuit':'');
+  document.body.insertAdjacentHTML('beforeend','<div class="app">'+toolbar()+({carte,ligne,alertes}[S])()+'</div>');
+}else{
+  document.body.className='index';
+  const st={gps:'ok',route:'oui'};
+  const fig=([s,v,th,c])=>'<figure><figcaption>'+c+'</figcaption><iframe title="'+c+'" data-s="'+s+'" data-v="'+v+'" data-theme="'+th+'"></iframe></figure>';
+  const row=(t,list,figs)=>'<section><h2>'+t+'</h2><ul>'+list.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+figs.map(fig).join('')+'</div></section>';
+  const grp=(l,k,o)=>'<div><b>'+l+'</b>'+o.map(([v,t])=>'<button data-k="'+k+'" data-v="'+v+'">'+t+'</button>').join('')+'</div>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Nuit, ligne de vol et alertes : avant / après</h1><p>Maquette à valider. La carte est un schéma et les valeurs sont des exemples ; les boutons des écrans ne font rien.</p><div class="opts">'+grp('GPS','gps',[['ok','OK'],['faible','Faible'],['perdu','Perdu']])+grp('Route active','route',[['oui','Oui'],['non','Non']])+'</div>'
+  +row('1. Carte de nuit',['La carte s\'assombrit avec le reste de l\'app. Les espaces et la route gardent leurs couleurs, en plus clair.','Un bouton soleil ou lune, sous « Calques », change de mode. L\'app se souvient du choix.','« GPS OK » disparaît. L\'étiquette revient si le signal est faible ou perdu : essaie les boutons du haut.'],[['carte','before','nuit','Avant, nuit'],['carte','after','nuit','Après, nuit'],['carte','after','jour','Après, jour']])
+  +row('2. Ligne de vol hors de la carte',['Avec une route active : prochain point, distance et altitude.','Sans route active : vitesse, route et altitude, comme aujourd\'hui.'],[['ligne','before','jour','Avant'],['ligne','after','jour','Après']])
+  +row('3. Alertes et choix sélectionnés',['Le texte orange devient plus foncé le jour. Les contours et les symboles restent orange.','Les petites alertes passent en 14 px.','Un choix sélectionné est noir, sans trait jaune. Le jaune reste pour l\'action principale.'],[['alertes','before','jour','Avant, jour'],['alertes','after','jour','Après, jour'],['alertes','after','nuit','Après, nuit']]));
+  const draw=()=>{document.querySelectorAll('iframe').forEach(f=>f.src=location.pathname.split('/').pop()+'?s='+f.dataset.s+'&v='+f.dataset.v+'&theme='+f.dataset.theme+'&gps='+st.gps+'&route='+st.route);document.querySelectorAll('.opts button').forEach(b=>b.setAttribute('aria-pressed',st[b.dataset.k]===b.dataset.v))};
+  document.querySelector('.opts').onclick=e=>{const b=e.target.closest('button');if(b){st[b.dataset.k]=b.dataset.v;draw()}};
+  draw();
+}
+</script></body></html>
