@@ -82,5 +82,7 @@ if(S){
   +row('3. « Direct vers » sur téléphone',['Les boutons remontent au-dessus du panneau. Tracer et Profil se cachent tant qu\'il est ouvert.'],[['direct','before',390,844,.8,'Avant'],['direct','after',390,844,.8,'Après']])
   +row('4. Alerte GPS, une seule fois',['La bannière rouge reste affichée jusqu\'à ce que tu la touches.','Ensuite, elle se réduit en étiquette rouge, qui reste tant que le GPS est perdu. Essaie : touche la bannière de droite.'],[['gps','before',390,844,.8,'Avant'],['gps','after',390,844,.8,'Après (touche la bannière)']])
   +row('5. Finitions',['Libellés des instruments sur une ligne (visible sur les écrans ci-dessus) ; le QNH passe sous l\'altitude.','Un bouton désactivé est gris, en pointillés, avec la raison à côté.','Bouton Fermer de 48 px, textes d\'au moins 12 px, pas de barre à un seul onglet.'],[['fin','before',390,700,.8,'Avant'],['fin','after',390,700,.8,'Après']]));
+  const fit=()=>document.querySelectorAll('.frame').forEach(f=>{const i=f.firstElementChild,w=parseInt(i.style.width),h=parseInt(i.style.height);f.dataset.k??=parseFloat(f.style.width)/w;const k=Math.min(+f.dataset.k,(document.documentElement.clientWidth-52)/w);f.style.width=w*k+'px';f.style.height=h*k+'px';i.style.transform='scale('+k+')'});
+  fit();addEventListener('resize',fit);
 }
 })();</script></body></html>
