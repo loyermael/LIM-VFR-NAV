@@ -21,6 +21,9 @@ export function buildBackup(stores: Record<BackupStore, readonly { id: string }[
   return { format: BACKUP_FORMAT, version: 1, createdAt: now, stores, local };
 }
 
+/** Clés d'accès : elles restent sur l'appareil, jamais dans un fichier exporté. */
+export const isSecretKey = (k: string): boolean => k === "lim.notam.apiKey";
+
 export class BackupError extends Error {}
 
 /** Valide un fichier de sauvegarde : format, version, enregistrements munis d'un identifiant, réglages « lim.* » seulement. */
@@ -55,7 +58,7 @@ export async function exportBackup(): Promise<string> {
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     const v = k === null ? null : localStorage.getItem(k);
-    if (k !== null && v !== null && k.startsWith("lim.")) local[k] = v;
+    if (k !== null && v !== null && k.startsWith("lim.") && !isSecretKey(k)) local[k] = v;
   }
   return JSON.stringify(buildBackup(stores, local, Date.now()));
 }

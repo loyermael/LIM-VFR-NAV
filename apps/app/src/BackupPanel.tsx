@@ -4,6 +4,7 @@ import { t, type Key, type Lang } from "./i18n";
 import { BackupError, backupStatus, exportBackup, importBackup, loadLastBackup, saveLastBackup } from "./backup";
 import { requestPersistence } from "./opfs";
 import { downloadFile } from "./download";
+import { SyncPanel } from "./SyncPanel";
 
 /** Réglages « Sauvegarde » : copier ses routes, avions, traces et réglages d'un appareil à l'autre, sans serveur. */
 export function BackupPanel(p: { lang: Lang }) {
@@ -20,6 +21,7 @@ export function BackupPanel(p: { lang: Lang }) {
   const st = backupStatus(lastMs, Date.now());
   return (
     <div>
+      <SyncPanel lang={p.lang} />
       <h3>{T("bk.title")}</h3>
       <div className={`bk-state ${st.level === "ok" && persisted !== false ? "ok" : "warn"}`} role="status">
         <p><b>{T("bk.last")} :</b> {st.level === "never" ? T("bk.never") : `${new Date(lastMs as number).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")} (${st.days} ${T("bk.days")})`}</p>

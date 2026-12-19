@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Aircraft, Loads } from "@lim/core";
 import { tx } from "./db";
+import { markSettingChanged, recordTombstone } from "./syncStore";
+import { DATA_APPLIED_EVENT } from "./syncAuto";
 
 /** Fiches avion mémorisées sur l'appareil (IndexedDB) : disponibles hors-ligne. */
 export const loadAircraft = (): Promise<Aircraft[]> => tx("aircraft", "readonly", (s) => s.getAll() as IDBRequest<Aircraft[]>);
 export const saveAircraft = (a: Aircraft): Promise<IDBValidKey> => tx("aircraft", "readwrite", (s) => s.put(a));
-export const deleteAircraft = (id: string): Promise<undefined> => tx("aircraft", "readwrite", (s) => s.delete(id));
+export const deleteAircraft = (id: string): Promise<undefined> => {
+  recordTombstone("aircraft", id); // avant la suppression : la synchro qui suit la voit
+  return tx("aircraft", "readwrite", (s) => s.delete(id));
+};
 
 export interface FuelPlanParams {
   readonly taxiLiters: number;
@@ -74,6 +79,14 @@ export function useAircraft() {
 
   useEffect(() => {
     loadAircraft().then(setList).catch(() => setList([]));
+    // données reçues d'un autre appareil
+    const onApplied = () => {
+      loadAircraft().then(setList).catch(() => undefined);
+      setLoadsByAircraft(parseLoads(readJson(LOADS_KEY)));
+      setPlan(parseFuelPlan(readJson(PLAN_KEY)));
+    };
+    window.addEventListener(DATA_APPLIED_EVENT, onApplied);
+    return () => window.removeEventListener(DATA_APPLIED_EVENT, onApplied);
   }, []);
 
   const put = useCallback((a: Aircraft) => {
@@ -98,12 +111,14 @@ export function useAircraft() {
     setLoadsByAircraft((prev) => {
       const next = { ...prev, [aircraftId]: loads };
       writeJson(LOADS_KEY, next);
+      markSettingChanged("loads");
       return next;
     });
   }, []);
   const updatePlan = useCallback((p: FuelPlanParams) => {
     setPlan(p);
     writeJson(PLAN_KEY, p);
+    markSettingChanged("plan");
   }, []);
 
   const active = list.find((a) => a.id === activeId) ?? null;

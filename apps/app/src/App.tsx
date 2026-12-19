@@ -46,6 +46,7 @@ import { computeFuelSheet } from "./fuel";
 import { SpacesTab } from "./SpacesTab";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
+import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
@@ -986,6 +987,13 @@ export function App() {
   const visibleAirspaces = useMemo(() => (aspSet?.items ?? []).filter((a) => visibleGroups.includes(a.group)), [aspSet, visibleGroups]);
   // Demande au navigateur de ne pas effacer routes, avions et réglages (sinon ils peuvent disparaître après des semaines sans ouvrir l'appli).
   useEffect(() => { void requestPersistence(); }, []);
+  // Synchronisation entre appareils (si réglée) : réception à l'ouverture, envoi après chaque modification.
+  useEffect(() => {
+    const onApplied = () => { loadRoutes().then(setRoutes).catch(() => undefined); };
+    window.addEventListener(DATA_APPLIED_EVENT, onApplied);
+    const stop = startAutoSync();
+    return () => { window.removeEventListener(DATA_APPLIED_EVENT, onApplied); stop(); };
+  }, []);
   const [flightProfile, setFlightProfileState] = useState<FlightProfilePrefs>(loadFlightProfile);
   const setFlightProfile = (patch: Partial<FlightProfilePrefs>) => setFlightProfileState((prev) => { const n = { ...prev, ...patch }; saveFlightProfile(n); return n; });
   const onSpacesTab = screen === "nav" && tab === 3;
