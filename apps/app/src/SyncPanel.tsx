@@ -70,7 +70,7 @@ export function SyncPanel(p: { lang: Lang }) {
         </form>
       )}
       {msg && <p className={msg.error ? "error" : "muted small"} role={msg.error ? "alert" : "status"}>{msg.text}</p>}
-      <p className="muted small">{T("sy.note")}</p>
+      <p className="muted small">{T(cfg ? "sy.note" : "sy.tokenNote")}</p>
     </section>
   );
 }

@@ -42,7 +42,7 @@ export function retryDelayMs(status: number, retryAfter: string | null, attempt:
 /** Message lisible pour un refus du service de prévision. */
 export function windHttpMessage(status: number): string {
   return status === 429
-    ? "Service de prévision saturé (HTTP 429) : trop de requêtes. Réessayez dans une minute ; la dernière prévision reçue reste utilisée."
+    ? "Service de prévision saturé (HTTP 429) : trop de requêtes. Réessaie dans une minute ; la dernière prévision reçue reste utilisée."
     : `Service de prévision indisponible (HTTP ${status}).`;
 }
 

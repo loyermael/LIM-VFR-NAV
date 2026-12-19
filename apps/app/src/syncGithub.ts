@@ -56,7 +56,7 @@ const headers = (token: string): Record<string, string> => ({ Authorization: `Be
 
 function httpError(status: number): SyncError {
   if (status === 401) return new SyncError("Jeton refusé par GitHub (expiré ou incorrect).");
-  if (status === 403) return new SyncError("Accès refusé : le jeton n'a pas le droit d'écrire dans ce dépôt, ou GitHub limite les requêtes (réessayez plus tard).");
+  if (status === 403) return new SyncError("Accès refusé : le jeton n'a pas le droit d'écrire dans ce dépôt, ou GitHub limite les requêtes (réessaie plus tard).");
   if (status === 404) return new SyncError("Dépôt introuvable, ou jeton sans accès à ce dépôt.");
   return new SyncError(`GitHub a répondu une erreur (HTTP ${status}).`);
 }
@@ -70,7 +70,7 @@ export async function checkRepo(cfg: GhConfig, f: FetchFn = (...a) => fetch(...a
   const res = await call(f, api(cfg.repo), { headers: headers(cfg.token) });
   if (!res.ok) throw httpError(res.status);
   const j = (await res.json()) as { private?: boolean; permissions?: { push?: boolean } };
-  if (j.private !== true) throw new SyncError("Ce dépôt est public : refusé, vos routes et avions y seraient lisibles par tous. Utilisez un dépôt privé.");
+  if (j.private !== true) throw new SyncError("Ce dépôt est public : refusé, tes routes et avions y seraient lisibles par tous. Utilise un dépôt privé.");
   if (j.permissions && j.permissions.push === false) throw new SyncError("Le jeton n'a pas le droit d'écrire dans ce dépôt (permission « Contents : Read and write »).");
 }
 
@@ -85,7 +85,7 @@ async function getRemote(cfg: GhConfig, f: FetchFn): Promise<{ doc: SyncDoc | nu
 
 async function putRemote(cfg: GhConfig, doc: SyncDoc, sha: string | null, f: FetchFn): Promise<"ok" | "conflict"> {
   const text = JSON.stringify(doc);
-  if (new TextEncoder().encode(text).length > MAX_BYTES) throw new SyncError("Les données dépassent la taille synchronisable (900 Ko) : supprimez d'anciennes routes.");
+  if (new TextEncoder().encode(text).length > MAX_BYTES) throw new SyncError("Les données dépassent la taille synchronisable (900 Ko) : supprime d'anciennes routes.");
   const body = { message: "Synchronisation L!M VFR Nav", content: toBase64(text), ...(sha ? { sha } : {}) };
   const res = await call(f, api(cfg.repo, cfg.path), { method: "PUT", headers: { ...headers(cfg.token), "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.status === 409 || res.status === 422) return "conflict"; // quelqu'un a écrit entre-temps (ou le fichier existe déjà sans sha)
@@ -118,7 +118,7 @@ export async function syncNow(cfg: GhConfig, opts: { apply: boolean }, deps: Syn
       if (remote && sameContent(remote, merged)) break;
       const r = await putRemote(cfg, { ...merged, updatedAt: deps.now() }, sha, f);
       if (r === "ok") { pushed = true; break; }
-      if (attempt === 2) throw new SyncError("Conflit d'écriture répété : réessayez dans un instant.");
+      if (attempt === 2) throw new SyncError("Conflit d'écriture répété : réessaie dans un instant.");
       local = await deps.readLocal();
     }
     let applied = false;

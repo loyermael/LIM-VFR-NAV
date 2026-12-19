@@ -31,6 +31,8 @@ export interface WxCommon {
   onRefresh: () => void;
   refreshing: boolean;
   onOpenData: () => void;
+  /** Passe sur la carte en mode tracé. */
+  onDrawRoute: () => void;
 }
 
 const CAT_ICON = { VFR: "circle-check", MVFR: "diamond-alert", IFR: "triangle-alert", LIFR: "triangle-alert" } as const;
@@ -53,11 +55,11 @@ export function WxSource(p: WxCommon) {
           <div className="choices"><Button role="primary" onClick={p.onOpenData}>{T("wxd.goData")}</Button></div>
         </>
       ) : (
-        <div className="choices">
+        <div className="wx-fresh">
           <span className={age !== null && age > DATASET_STALE_MIN ? "error" : "muted small"}>
             {T("wxd.fetched")} {age === null ? "" : ageText(age)}{age !== null && age > DATASET_STALE_MIN ? ` — ${T("wxd.stale")}` : ""}
           </span>
-          <Button role="primary" icon="refresh-cw" disabled={p.refreshing} aria-busy={p.refreshing} onClick={p.onRefresh}>{p.refreshing ? T("dp.checking") : T("wxd.refresh")}</Button>
+          <Button icon="refresh-cw" disabled={p.refreshing} aria-busy={p.refreshing} onClick={p.onRefresh}>{p.refreshing ? T("dp.checking") : T("wxd.refresh")}</Button>
         </div>
       )}
       <details className="rawbox">
@@ -302,12 +304,19 @@ export function BriefingTab(p: WxCommon) {
     () => (route && route.points.length >= 2 && p.sigmets ? sigmetsAlongRoute(route, p.sigmets.items, p.window.startMs, p.window.endMs) : []),
     [route, p.sigmets, p.window],
   );
+  const noRoute = !route || route.points.length === 0;
+  const hasData = p.metars !== null || p.tafs !== null || p.sigmets !== null;
   return (
     <div className="navscreen">
+      {noRoute && (
+        <div className="emptybox">
+          <h3>{T("wxb.norouteTitle")}</h3>
+          <p>{T("wxb.noroute")}</p>
+          <Button role={hasData ? "primary" : "secondary"} icon="pencil" onClick={p.onDrawRoute}>{T("wxb.draw")}</Button>
+        </div>
+      )}
       <WxSource {...p} />
-      {!route || route.points.length === 0 ? (
-        <p className="muted">{T("wxb.noroute")}</p>
-      ) : (
+      {!noRoute && (
         <>
           <h3>{route.name} · {utcDateTime(p.window.startMs)} → {utcDateTime(p.window.endMs)}</h3>
           <h3>{T("wxb.stations")} (≤ {CORRIDOR_NM} NM)</h3>

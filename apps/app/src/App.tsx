@@ -47,6 +47,7 @@ import { SpacesTab } from "./SpacesTab";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
+import { bottomBar, nextFlightLatch } from "./flightBar";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
@@ -1042,6 +1043,9 @@ export function App() {
   }, [activeRoute]);
   /** « En vol » : vitesse sol d'au moins 40 kt, ou enregistrement en cours depuis un décollage détecté avec une vitesse sol d'au moins 20 kt. */
   const inFlight = status !== "lost" && ((fv?.groundSpeed ?? 0) >= 20.58 || (recorder.takeoffMs !== null && recorder.recording && (fv?.groundSpeed ?? 0) >= 10.29));
+  /** Vol en cours, gardé si le GPS se perd : le bandeau réduit ne doit pas disparaître comme si l'avion était posé. */
+  const flightLatch = useRef(false);
+  flightLatch.current = nextFlightLatch(flightLatch.current, inFlight, status, fv?.groundSpeed ?? null);
   const direct = useMemo(
     () => (fix && targetPoint && status !== "lost" ? directTo(fix.position, targetPoint.position, fix.groundSpeed, new Date(fix.timeMs)) : null),
     [fix, targetPoint, status],
@@ -1212,6 +1216,9 @@ export function App() {
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
   const split = wide && screen === "nav";
   const mapActive = screen === "map" || split;
+  /** Hors de la carte, le bandeau de vol se réduit à une ligne (vitesse, route, altitude) en vol et disparaît au sol. */
+  const bar = bottomBar(mapActive, flightLatch.current);
+  const lineCells = cells.filter((c) => c.id === "gs" || c.id === "trk" || c.id === "alt");
   const toggle = (sc: Screen) => open(screen === sc ? "map" : sc);
   /** Barre d'outils : actions sur la carte | préparer et voler | bibliothèque | réglages (`sep` = séparateur visuel avant). */
   const toolbar: { label: Key; action: () => void; pressed?: boolean; sep?: boolean; more?: boolean; critical?: boolean; icon: IconName }[] = [
@@ -1232,7 +1239,7 @@ export function App() {
   type Sev = "alert" | "caution" | "info";
   const dataAge = aspSet ? datasetFreshness(new Date(aspSet.meta.exportedAtMs), new Date(now)) : null;
   const dataOld = dataAge !== null && (dataAge.stale || dataAge.beforeCurrentCycle);
-  const candidates: { text: string; sev: Sev; onClick?: () => void }[] = [];
+  const candidates: { text: string; sev: Sev; onClick?: () => void; action?: string }[] = [];
   if (cdFired) candidates.push({ text: T("tm.done"), sev: "alert" });
   if (trafficAlert) candidates.push({ text: trafficText(trafficAlert, fv?.trackTrue ?? null, prefs, T("lk.trafficAlert")), sev: "alert" });
   if (status === "lost") candidates.push({ text: T("gps.lost"), sev: "alert" });
@@ -1252,7 +1259,7 @@ export function App() {
     });
   }
   if (status === "none") candidates.push({ text: T("gps.waiting"), sev: "info" });
-  if (pack.baseUrl && !pack.installed.country) candidates.push({ text: T("dp.choose"), sev: "info", onClick: () => open("data") });
+  if (pack.baseUrl && !pack.installed.country) candidates.push({ text: T("dp.choose"), action: T("dp.chooseBtn"), sev: "info", onClick: () => open("data") });
   const rank: Record<Sev, number> = { alert: 0, caution: 1, info: 2 };
   const ordered = candidates.map((c, i) => ({ c, i })).sort((x, y) => rank[x.c.sev] - rank[y.c.sev] || x.i - y.i).map((x) => x.c);
   const banner = ordered[0] ? { ...ordered[0], alert: ordered[0].sev === "alert", more: ordered.length - 1 } : null;
@@ -1286,7 +1293,7 @@ export function App() {
           onHover={onMapHover}
           cursor={cursorPos}
           theme={theme}
-          emptyLabel={T("map.empty")}
+          emptyLabel={basePrefs.base === "none" && !(pack.baseUrl && !pack.installed.country) ? T("map.empty") : null}
           fix={status === "lost" ? null : fix}
           trackTrue={fv?.trackTrue ?? null}
           vector={vector}
@@ -1429,7 +1436,13 @@ export function App() {
             </div>
           </aside>
         )}
-        {banner && (
+        {mapActive && banner?.action && (
+          <div className="mapmsg" role="status">
+            <p>{banner.text}{banner.more > 0 && <span className="banner-more">+{banner.more}</span>}</p>
+            <Button role="primary" size="prep" icon="download" onClick={banner.onClick}>{banner.action}</Button>
+          </div>
+        )}
+        {banner && !banner.action && (
           <div className={`banner ${banner.sev}`} role={banner.onClick ? "button" : banner.alert ? "alert" : "status"} tabIndex={banner.onClick ? 0 : undefined} onClick={banner.onClick} onKeyDown={(e) => e.key === "Enter" && banner.onClick?.()} style={banner.onClick ? { cursor: "pointer" } : undefined}>
             <Icon name={banner.sev === "alert" ? "triangle-alert" : banner.sev === "caution" ? "diamond-alert" : "info"} size={20} />
             <span>{banner.text}</span>
@@ -1824,6 +1837,7 @@ export function App() {
                   metars: metarSet, tafs: tafSet, sigmets: sigmetSet, window: { startMs, endMs: startMs + km * 1000 },
                   problems: wxProblems, busy: wxBusy, onImport: (f) => void importWx(f),
                   onRefresh: pack.refresh, refreshing: pack.checking, onOpenData: () => open("data"),
+                  onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
                 };
                 return tab === 0 ? <BriefingTab {...common} /> : tab === 1 ? <MetarTab {...common} /> : tab === 2 ? <TafTab {...common} /> : <SigmetTab {...common} />;
               })()
@@ -2004,7 +2018,18 @@ export function App() {
         )}
       </div>
 
-      <footer className={stale ? "datagrid stale" : "datagrid"}>
+      {bar === "line" && (
+        <button className={stale ? "flightline stale" : "flightline"} aria-label={`${T("fl.back")} : ${lineCells.map((c) => `${c.label} ${c.value} ${c.unit ?? ""}`).join(", ")}`} onClick={() => open("map")}>
+          {status === "lost" ? (
+            <b className="fl-lost"><Icon name="triangle-alert" size={20} />{T("gps.chip.lost")}</b>
+          ) : (
+            lineCells.map((c) => <span key={c.id}>{c.value}<small>{c.unit}</small></span>)
+          )}
+          <Icon name="chevron-right" size={20} />
+        </button>
+      )}
+      {bar === "none" && <div className="safebottom" />}
+      {bar === "grid" && <footer className={stale ? "datagrid stale" : "datagrid"}>
         {stale && fix && <div className="staleage" role="status">{T("gps.age")} {Math.max(0, Math.round((now - fix.timeMs) / 1000))} s</div>}
         {cells.map((c, i) => {
           const body = (
@@ -2025,7 +2050,7 @@ export function App() {
             <div className="cell" key={i}>{body}</div>
           );
         })}
-      </footer>
+      </footer>}
     </div>
   );
 }

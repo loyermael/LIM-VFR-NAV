@@ -27,7 +27,8 @@ export interface MapViewProps {
   /** Donne à l'appli un accès à la zone visible (pour télécharger la zone affichée). */
   onMapApi?: (api: { getBounds: () => { west: number; south: number; east: number; north: number } }) => void;
   theme: Theme;
-  emptyLabel: string;
+  /** null : rien à signaler (fond de carte visible, ou message déjà affiché ailleurs). */
+  emptyLabel: string | null;
   fix: GpsFix | null;
   trackTrue: TrueDeg | null;
   vector: readonly SpeedVectorPoint[];
@@ -1319,7 +1320,7 @@ export function MapView(props: MapViewProps) {
 
   return (
     <div className="map" ref={el}>
-      {props.overlays.length === 0 && props.charts.length === 0 && !props.airspaceData && <div className="map-empty">{props.emptyLabel}</div>}
+      {props.emptyLabel !== null && props.overlays.length === 0 && props.charts.length === 0 && !props.airspaceData && <div className="map-empty">{props.emptyLabel}</div>}
     </div>
   );
 }
