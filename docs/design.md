@@ -58,8 +58,8 @@ Chaque information a sa propre unité, réglable dans Réglages : vitesse sol (k
 
 ## Couleur (passe légère du 09/11/2026)
 Uniquement des couleurs de la charte Debrief, jamais de couleur en dur :
-- **Jaune de marque** (`--brand`) : bouton ou case « choisi / ouvert » (texte toujours sombre), bannière d'attention (GPS faible, en attente), barre à gauche des titres de section.
-- **Pastille d'état du GPS** (haut gauche de la carte) : point vert (OK), ocre (faible ou périmé), rouge signal (perdu) **et** un mot ; jamais la couleur seule.
+- **Jaune de marque** (`--brand`) : action principale de l'écran, et rien d'autre de notable (texte toujours sombre). Un choix sélectionné ou ouvert est en encre pleine, sans jaune (décidé le 19/12/2026 : trop proche de l'orange de prudence).
+- **Pastille d'état du GPS** (haut gauche de la carte) : affichée seulement s'il y a quelque chose à savoir : losange orange (faible ou périmé), triangle rouge (perdu), gris (pas de GPS) **et** un mot. Rien quand le GPS est bon (cockpit silencieux, 19/12/2026).
 - **Rouge signal** : toujours réservé à l'avion et aux alertes (perte du GPS, modèle magnétique périmé).
 - Pistes si besoin plus tard : couleurs de tracé (route, direct, recoupement, traces) en jetons réglables, comme dans SDVFR.
 
@@ -67,4 +67,11 @@ Uniquement des couleurs de la charte Debrief, jamais de couleur en dur :
 **Décision finale : une seule couleur pour tous les chiffres** (une première version avait une couleur par famille, écartée par l'utilisateur). Jeton `--data-figure` dans `tokens.css` : bleu marine très sombre `#0a2a66` en jour (contraste 13,1:1 sur le fond de la grille ; l'encre fait 16,9:1), bleu pâle `#c7dcff` en nuit (13,3:1). Un premier bleu plus clair (`#2f5f9a`, 6,2:1) a été écarté : il se voyait moins que le noir. La couleur ajoute une teinte mais retire du contraste ; le tout noir reste disponible dans Réglages. Sur une case ouverte (fond jaune) le chiffre repasse en sombre. Réglages → « Chiffres de vol » permet de revenir au tout noir. Pour changer la couleur : une seule ligne à modifier.
 
 ### Fond (09/11/2026)
-Le défaut est le fond **crème** de la charte (`--paper` `#F3F1EA`) partout. Le mode nuit (fond encre) n'est qu'une option dans Réglages, jamais activé de lui-même.
+Le défaut est le fond **crème** de la charte (`--paper` `#F3F1EA`) partout. Le mode nuit (fond encre) n'est jamais activé de lui-même : le pilote le choisit par le bouton lune / soleil sous « Calques » ou dans Réglages, et l'appareil garde ce choix.
+
+## En vol : nuit, ligne de vol, alertes (validé sur maquette le 19/12/2026)
+Maquette avant / après : `apps/app/design-vol.html`.
+- **Carte de nuit** (`mapNight.ts`) : les couches gardent leurs couleurs de jour comme référence ; une seule règle inverse clair et sombre en conservant la teinte (bleu = contrôlé, rouge = interdit ou réglementé). Pas de deuxième palette : une nouvelle couche `aerob-`, `asp-`, `apt-`, `act-`, `nav-` ou `spot-` est convertie d'office si elle est déclarée en `#rrggbb`. Textes et limites d'espaces : 4,5:1 minimum sur le sol et l'eau (testé).
+- **Images** : le plan IGN (un dessin) est inversé ; photos, relief, cartes importées et VAC sont seulement assombris, jamais recolorés.
+- **Ligne de vol** hors de la carte : prochain point, distance, altitude si un point est visé ; sinon vitesse, route, altitude. « GPS PERDU » remplace tout si le signal est perdu.
+- **Prudence** : `--caution` pour les symboles, filets et aplats ; `--caution-ink` pour tout texte orange (5,9:1 le jour). États (pastilles du Log, des Espaces) : 14 px minimum.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bottomBar, nextFlightLatch } from "./flightBar";
+import { bottomBar, lineFields, nextFlightLatch } from "./flightBar";
 
 describe("bandeau de vol", () => {
   it("complet sur la carte, une ligne ailleurs en vol, rien ailleurs au sol", () => {
@@ -7,6 +7,10 @@ describe("bandeau de vol", () => {
     expect(bottomBar(true, true)).toBe("grid");
     expect(bottomBar(false, true)).toBe("line");
     expect(bottomBar(false, false)).toBe("none");
+  });
+  it("ligne de vol : prochain point, distance et altitude ; sans point visé, vitesse, route et altitude", () => {
+    expect(lineFields(true)).toEqual(["wpt", "dist", "alt"]);
+    expect(lineFields(false)).toEqual(["gs", "trk", "alt"]);
   });
   it("reste en vol quand le GPS se perd, devient faible ou ne donne plus de vitesse", () => {
     expect(nextFlightLatch(true, false, "lost", 0)).toBe(true);

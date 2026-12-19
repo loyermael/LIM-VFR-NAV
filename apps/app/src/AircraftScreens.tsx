@@ -35,7 +35,7 @@ const ISSUE_KEYS: Record<BalanceIssue, Key> = {
 };
 
 export interface ChartPhase { key: string; name: string; state: BalanceState; level: Level }
-const LEVEL_COLOR: Record<Level, string> = { ok: "var(--zone-good)", caution: "var(--caution)", bad: "var(--signal)" };
+const LEVEL_COLOR: Record<Level, string> = { ok: "var(--zone-good)", caution: "var(--caution-ink)", bad: "var(--signal)" };
 const fmtCg = (lang: Lang, v: number) => (Number.isFinite(v) ? (lang === "fr" ? v.toFixed(3).replace(".", ",") : v.toFixed(3)) : "—");
 const mmOf = (m: number | null) => (m === null || !Number.isFinite(m) ? "—" : String(Math.round(m * 1000)));
 

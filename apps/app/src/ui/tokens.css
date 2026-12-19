@@ -8,7 +8,7 @@
  * chiffres de vol grands. Source unique : aucun style en dur dans les composants.
  *
  * Règle du rouge : --signal sert uniquement à l'avion / au point courant de la carte et aux alertes prioritaires.
- * Le jaune de marque (--brand) = petites touches, jamais du texte sur fond clair.
+ * Le jaune de marque (--brand) = action principale ; un choix sélectionné est simplement en encre. Jamais du texte sur fond clair.
  */
 :root {
   --paper: #f3f1ea;
@@ -31,11 +31,11 @@
   /* Chiffres de vol : une seule couleur pour tous, bleu marine très sombre. Contraste sur --field : 13,1:1 (jour) ; l'encre fait 16,9:1 */
   --data-figure: #0a2a66;
 
-  /* Carte : route active (magenta plein, liseré sombre) et « direct vers » (magenta tireté). Mêmes valeurs jour et nuit : la carte aéro reste claire. */
+  /* Carte : route active (magenta plein, liseré sombre) et « direct vers » (magenta tireté). Plus clair la nuit, comme la carte. */
   --route: #c2188c;
   --route-casing: #4d0a3a;
   --direct: #c2188c;
-  /* Route active dans l'interface (pastille, texte) : même magenta le jour, plus clair la nuit. Sur la carte (toujours claire) on garde --route. */
+  /* Route active dans l'interface (pastille, texte) : même magenta le jour, plus clair la nuit. */
   --route-ink: #c2188c;
 
   /* Information neutre (bleu, jamais pour décorer) et catégories discrètes des fiches : NOTAM, météo, pistes. Toujours avec un symbole et un libellé. */
@@ -94,6 +94,8 @@
   /* Prudence : orange ambré, distinct du jaune de marque (réservé au bouton primaire). Texte toujours sombre (≥ 6:1). */
   --caution: #e0820a;
   --on-caution: #15191d;
+  /* Texte de prudence : le même orange, assez foncé pour se lire le jour (5,9:1 sur papier ; --caution n'y fait que 2,5:1). --caution reste pour les symboles, filets et aplats. */
+  --caution-ink: #944600;
 
   color-scheme: light;
 }
@@ -113,6 +115,11 @@
   --zone-warn: #e0b24a;
   --zone-bad: #e58c79;
   --caution: #f0a030;
+  --caution-ink: #f0a030;
+  /* La carte de nuit est sombre : magenta plus clair, liseré presque noir. */
+  --route: #ff6fd0;
+  --route-casing: #12060e;
+  --direct: #ff6fd0;
   --route-ink: #ee5fc0;
   --info: #7aa9ff;
   --cat-notam: #b79cf0;

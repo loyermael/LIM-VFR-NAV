@@ -1,6 +1,6 @@
 import { Button } from "./ui/Button";
 import { Icon, type IconName } from "./ui/Icon";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ALTITUDE_UNITS, DISTANCE_UNITS, Geoid, PRESSURE_UNITS, SPEED_UNITS, SPEED_VECTOR_MINUTES, UNIT_CHOICES,
   PressureFilter, VERTICAL_SPEED_UNITS, altitudeResult, directTo, distance, flightLevelOf, flightValues, formatAngle, formatDuration,
@@ -47,7 +47,7 @@ import { SpacesTab } from "./SpacesTab";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
-import { bottomBar, nextFlightLatch } from "./flightBar";
+import { bottomBar, lineFields, nextFlightLatch } from "./flightBar";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
@@ -65,7 +65,7 @@ import { BriefingTab, MetarTab, SigmetTab, TafTab, type WxCommon } from "./WxTab
 import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet } from "./wxData";
 import { fetchWindsMany, loadWindCache, windKey } from "./windClient";
 import { DeviceBarometer, SimulatedBarometer, type PressureSource } from "./pressureSource";
-import { loadAltitude, loadGpsAltitudeRef, loadPerf, savePerf, loadUnitPrefs, loadVisibleGroups, saveVisibleGroups, saveAltitude, saveGpsAltitudeRef, saveUnitPrefs, loadFiguresColor, saveFiguresColor, type GpsAltitudeRef } from "./prefs";
+import { loadAltitude, loadGpsAltitudeRef, loadPerf, savePerf, loadUnitPrefs, loadVisibleGroups, saveVisibleGroups, saveAltitude, saveGpsAltitudeRef, saveUnitPrefs, loadFiguresColor, saveFiguresColor, loadTheme, saveTheme, type GpsAltitudeRef } from "./prefs";
 
 type Screen = "map" | "nav" | "aircraft" | "wx" | "docs" | "traces" | "data" | "settings" | "soon";
 
@@ -156,7 +156,7 @@ export function App() {
   const [moreOpen, setMoreOpen] = useState(false);
   // L'avertissement est volontairement redemandé à chaque lancement (jamais mémorisé).
   const [accepted, setAccepted] = useState(false);
-  const [theme, setTheme] = useState<Theme>("day");
+  const [theme, setTheme] = useState<Theme>(loadTheme);
   const [screen, setScreen] = useState<Screen>("map");
   const [soonTitle, setSoonTitle] = useState<Key>("soon");
   const [tab, setTab] = useState(0);
@@ -690,7 +690,8 @@ export function App() {
     saveGpsAltitudeRef(v);
   };
 
-  useEffect(() => {
+  // Avant les effets de la carte, qui lit ses couleurs dans les jetons du thème.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme === "night" ? "dark" : "light";
     document.documentElement.lang = lang;
     document.documentElement.dataset.figures = figuresColor ? "color" : "mono";
@@ -1054,7 +1055,7 @@ export function App() {
 
   const T = (k: Key) => t(lang, k);
   const toggleLang = () => setLang(lang === "fr" ? "en" : "fr");
-  const toggleTheme = () => setTheme(theme === "day" ? "night" : "day");
+  const toggleTheme = () => { const next: Theme = theme === "day" ? "night" : "day"; setTheme(next); saveTheme(next); };
   useEffect(() => {
     if (!chipOpen) return;
     const away = (e: Event) => { if (!(e.target as Element).closest(".routechip-wrap")) setChipOpen(false); };
@@ -1216,9 +1217,9 @@ export function App() {
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
   const split = wide && screen === "nav";
   const mapActive = screen === "map" || split;
-  /** Hors de la carte, le bandeau de vol se réduit à une ligne (vitesse, route, altitude) en vol et disparaît au sol. */
+  /** Hors de la carte, le bandeau de vol se réduit à une ligne en vol (prochain point, distance, altitude) et disparaît au sol. */
   const bar = bottomBar(mapActive, flightLatch.current);
-  const lineCells = cells.filter((c) => c.id === "gs" || c.id === "trk" || c.id === "alt");
+  const lineCells = lineFields(targetPoint != null).flatMap((f) => { const c = cells.find((x) => (x.id ?? "wpt") === f); return c ? [{ ...c, key: f }] : []; });
   const toggle = (sc: Screen) => open(screen === sc ? "map" : sc);
   /** Barre d'outils : actions sur la carte | préparer et voler | bibliothèque | réglages (`sep` = séparateur visuel avant). */
   const toolbar: { label: Key; action: () => void; pressed?: boolean; sep?: boolean; more?: boolean; critical?: boolean; icon: IconName }[] = [
@@ -1341,10 +1342,13 @@ export function App() {
 
         {mapActive && (
           <div className="maptop">
-          <div className={`gps-chip gps-${status === "ok" ? "ok" : status === "lost" ? "lost" : status === "none" ? "none" : "weak"}`}>
+          {/* Cockpit silencieux : rien tant que le GPS est bon. */}
+          {status !== "ok" && (
+          <div className={`gps-chip gps-${status === "lost" ? "lost" : status === "none" ? "none" : "weak"}`}>
             <span className="dot" aria-hidden="true" />
-            {T(status === "ok" ? "gps.chip.ok" : status === "lost" ? "gps.chip.lost" : status === "none" ? "gps.chip.none" : "gps.chip.weak")}
+            {T(status === "lost" ? "gps.chip.lost" : status === "none" ? "gps.chip.none" : "gps.chip.weak")}
           </div>
+          )}
             {!isPreview && activeRoute && (
           <div className="routechip-wrap">
             <button className="routechip" aria-haspopup="menu" aria-expanded={chipOpen} onClick={() => setChipOpen((o) => !o)}>
@@ -1454,6 +1458,9 @@ export function App() {
           <>
             <button className="layersbtn" aria-pressed={drawer} aria-label={T("layers.title")} title={T("layers.title")} aria-expanded={drawer} onClick={() => setDrawer((d) => !d)}>
               <Icon name="layers" size={24} />
+            </button>
+            <button className="nightbtn" aria-label={T(theme === "day" ? "theme.toNight" : "theme.toDay")} title={T(theme === "day" ? "theme.toNight" : "theme.toDay")} onClick={toggleTheme}>
+              <Icon name={theme === "day" ? "moon" : "sun"} size={24} />
             </button>
             <div className="mapctl">
               <button aria-label={T("map.zoomIn")} title={T("map.zoomIn")} onClick={() => setZoomCommand((z) => ({ delta: 1, nonce: z.nonce + 1 }))}><Icon name="plus" size={24} /></button>
@@ -2023,7 +2030,7 @@ export function App() {
           {status === "lost" ? (
             <b className="fl-lost"><Icon name="triangle-alert" size={20} />{T("gps.chip.lost")}</b>
           ) : (
-            lineCells.map((c) => <span key={c.id}>{c.value}<small>{c.unit}</small></span>)
+            lineCells.map((c) => <span key={c.key} className={c.key === "wpt" ? "fl-next" : undefined}>{c.value}{c.unit && <small>{c.unit}</small>}</span>)
           )}
           <Icon name="chevron-right" size={20} />
         </button>

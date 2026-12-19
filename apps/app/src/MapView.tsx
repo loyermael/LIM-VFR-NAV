@@ -7,6 +7,7 @@ import { flightLevelToMeters, isAirspaceVisible, type AirspaceLimit, type GpsFix
 import { getReader, type ChartRecord } from "./charts";
 import type { Overlay } from "./overlays";
 import type { RouteRecord } from "./routeEdit";
+import { DAY_RASTER, nightPixels, nightRaster, nightValue } from "./mapNight";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type Theme = "day" | "night";
@@ -119,9 +120,26 @@ function hatchIcons(): Map<string, ImageData> {
   hatchCache = out;
   return out;
 }
-function addAspIcons(m: maplibregl.Map) {
-  for (const [name, img] of hatchIcons()) if (!m.hasImage(name)) m.addImage(name, img, { pixelRatio: 2 });
+function addAspIcons(m: maplibregl.Map, night: boolean) {
+  for (const [name, img] of hatchIcons()) if (!m.hasImage(name)) m.addImage(name, themed(img, night), { pixelRatio: 2 });
 }
+/** Symbole aux couleurs du thème : l'image de jour, ou sa version de nuit (calculée une seule fois). */
+const nightIcons = new WeakMap<ImageData, ImageData>();
+function themed(img: ImageData, night: boolean): ImageData {
+  if (!night) return img;
+  let n = nightIcons.get(img);
+  if (!n) { n = new ImageData(nightPixels(img.data), img.width, img.height); nightIcons.set(img, n); }
+  return n;
+}
+/** Propriétés de couleur par type de couche, converties pour la nuit. */
+const COLOR_PROPS: Readonly<Record<string, readonly string[]>> = {
+  fill: ["fill-color", "fill-outline-color"],
+  line: ["line-color"],
+  circle: ["circle-color", "circle-stroke-color"],
+  symbol: ["text-color", "text-halo-color"],
+  "color-relief": ["color-relief-color"],
+};
+const NIGHT_LAYER = /^(aerob|asp|apt|act|nav|spot)-/;
 
 const NAV_SYM_LAYERS = ["nav-sym", "nav-obs-mid", "nav-nuc"];
 const NAV_LAYERS = [...NAV_SYM_LAYERS, "nav-name", "nav-box"];
@@ -465,6 +483,7 @@ export function MapView(props: MapViewProps) {
         syncRadar();
         syncReplay();
         syncDocs();
+        syncTheme();
       });
     });
 
@@ -595,6 +614,7 @@ export function MapView(props: MapViewProps) {
       // maxzoom d'une couche est exclusif : « jusqu'au zoom N inclus » = N + 1.
       m.setLayerZoomRange(id, c.showFromZoom, c.showToZoom + 1);
     }
+    syncNight();
   }
 
   /** Ligne de la route et ligne « direct » de l'avion vers le point visé. */
@@ -729,7 +749,7 @@ export function MapView(props: MapViewProps) {
       return true;
     };
     if (ensure("asp", airspaceData) && !m.getLayer("asp-fill")) {
-      addAspIcons(m);
+      addAspIcons(m, latest.current.theme === "night");
       const sty = (...v: string[]) => ["in", ["get", "sty"], ["literal", v]];
       const big = (...v: string[]) => ["all", sty(...v), ["!=", ["get", "small"], true]]; // les petites zones P/R/D sont figurées par une croix
       const half = (a: number, b: number) => ["interpolate", ["linear"], ["zoom"], 5, a, 12, b] as never;
@@ -823,9 +843,11 @@ export function MapView(props: MapViewProps) {
   }
   /** Balises, points de report, obstacles : symboles et étiquettes de la carte OACI, dessinés sur la carte (polices embarquées : utilisable hors-ligne). */
   function addIcons(m: maplibregl.Map) {
-    for (const [name, img] of oaciIcons) if (!m.hasImage(name)) m.addImage(name, img, { pixelRatio: OACI_PIXEL_RATIO });
-    for (const [name, img] of navIcons()) {
+    const night = latest.current.theme === "night";
+    for (const [name, img] of oaciIcons) if (!m.hasImage(name)) m.addImage(name, themed(img, night), { pixelRatio: OACI_PIXEL_RATIO });
+    for (const [name, day] of navIcons()) {
       if (m.hasImage(name)) continue;
+      const img = themed(day, night);
       if (name === "ctl-frame") m.addImage(name, img, { pixelRatio: 2, stretchX: [[10, 22]], stretchY: [[10, 22]], content: [10, 10, 22, 22] } as never);
       else if (name === "nav-frame" || name === "siv-frame") m.addImage(name, img, { pixelRatio: 2, stretchX: [[8, 24]], stretchY: [[8, 24]], content: [8, 8, 24, 24] } as never);
       else m.addImage(name, img, { pixelRatio: 2 });
@@ -970,6 +992,7 @@ export function MapView(props: MapViewProps) {
       const before = w.id === "relief-ign" ? m.getStyle().layers.find((l) => l.id !== "background" && l.id !== "base-ign" && !l.id.startsWith("aerob-"))?.id : bottom;
       m.addLayer({ id: w.id, type: "raster", source: w.id, paint: { "raster-opacity": w.opacity, "raster-fade-duration": 0 } }, before);
     }
+    syncNight();
   }
   useEffect(syncBase, [props.baseMap, props.relief]);
 
@@ -1083,6 +1106,7 @@ export function MapView(props: MapViewProps) {
       },
       paint: { "text-color": "#3a3a3a", ...halo },
     });
+    syncNight();
   }
   useEffect(syncAeroBase, [props.baseMap]);
 
@@ -1110,6 +1134,7 @@ export function MapView(props: MapViewProps) {
       docLayers.current.add(d.id);
       docScale.current.set(d.id, 2);
     }
+    syncNight();
     syncHires();
   }
   /** Remonte les cartes calées juste sous la route : les couches aéro ajoutées après elles ne doivent pas les recouvrir. */
@@ -1121,6 +1146,7 @@ export function MapView(props: MapViewProps) {
     for (const id of ["spot-dot", "spot-lbl", "nav-sym", "nav-obs-mid", "nav-nuc", "nav-box", "nav-name", "act-model", "act-sym", "asp-siv", "asp-sym", "apt-minor", "apt-circle", "asp-ctl"]) if (m.getLayer(id)) m.moveLayer(id, top);
   }
   function raiseDocs() {
+    syncNight();
     raiseSymbols();
     const m = map.current;
     if (!m || !loaded.current) return;
@@ -1208,13 +1234,56 @@ export function MapView(props: MapViewProps) {
   }, [props.docFocus]);
   useEffect(syncOverlays, [props.overlays, props.ceilingFL]);
 
-  // Thème : on change les couleurs sans recréer le style (sinon les couches importées disparaissent).
-  useEffect(() => {
+  /** Valeurs de jour des propriétés converties pour la nuit (clé « couche|propriété »), pour revenir au jour à l'identique. */
+  const dayPaint = useRef(new Map<string, { day: unknown; night: string }>());
+  const iconsNight = useRef<boolean | null>(null);
+  /** Met fond de carte, espaces, symboles et images aux couleurs du thème. Sans effet si rien n'a changé : appelé après chaque ajout de couche. */
+  function syncNight() {
+    const m = map.current;
+    if (!m || !loaded.current) return;
+    const night = latest.current.theme === "night";
+    const swap = (id: string, prop: string, get: () => unknown, set: (v: unknown) => void) => {
+      const key = `${id}|${prop}`;
+      const cur = get();
+      const saved = dayPaint.current.get(key);
+      const converted = saved !== undefined && JSON.stringify(cur) === saved.night;
+      if (night && !converted && cur !== undefined) {
+        const v = nightValue(cur);
+        dayPaint.current.set(key, { day: cur, night: JSON.stringify(v) });
+        set(v);
+      } else if (!night && saved) {
+        if (converted) set(saved.day);
+        dayPaint.current.delete(key);
+      }
+    };
+    for (const id of m.getLayersOrder()) {
+      const l = m.getLayer(id);
+      if (!l) continue;
+      if (NIGHT_LAYER.test(id)) {
+        for (const p of COLOR_PROPS[l.type] ?? []) swap(id, p, () => m.getPaintProperty(id, p as never), (v) => m.setPaintProperty(id, p as never, v as never));
+        // couleur écrite dans le texte mis en forme (étiquettes des espaces contrôlés)
+        if (id === "asp-ctl") swap(id, "text-field", () => m.getLayoutProperty(id, "text-field"), (v) => m.setLayoutProperty(id, "text-field", v as never));
+      } else if (l.type === "raster" && id !== "radar") {
+        const kind = id === "base-ign" ? (latest.current.baseMap === "plan" ? "plan" : "photo") : id === "relief-ign" ? "photo" : "chart";
+        for (const [p, v] of Object.entries(night ? nightRaster(kind) : DAY_RASTER)) if (m.getPaintProperty(id, p as never) !== v) m.setPaintProperty(id, p as never, v as never);
+      }
+    }
+    if (iconsNight.current !== night) {
+      iconsNight.current = night;
+      // un symbole extrait de la légende OACI remplace le dessin de repli du même nom, comme dans addIcons
+      for (const [name, img] of new Map([...hatchIcons(), ...navIcons(), ...oaciIcons])) if (m.hasImage(name)) m.updateImage(name, themed(img, night));
+    }
+  }
+
+  // Thème : on change les couleurs sans recréer le style (sinon les couches importées disparaissent). Rejoué en fin de chargement : le thème a pu changer entre-temps.
+  function syncTheme() {
     const m = map.current;
     if (!m || !loaded.current) return;
     const tk = tokens();
     m.setPaintProperty("background", "background-color", tk.paper);
     m.setPaintProperty("vector-line", "line-color", tk.signal);
+    m.setPaintProperty("replay-line", "line-color", tk.signal);
+    syncNight();
     m.setPaintProperty("route-line", "line-color", tk.route);
     m.setPaintProperty("route-casing", "line-color", tk.routeCasing);
     m.setPaintProperty("direct-line", "line-color", tk.direct);
@@ -1224,19 +1293,22 @@ export function MapView(props: MapViewProps) {
       m.setPaintProperty(`ov-${id}-pt`, "circle-color", tk.paper);
       m.setPaintProperty(`ov-${id}-pt`, "circle-stroke-color", tk.ink);
     }
-    if (planeMarker.current) planeMarker.current.getElement().dataset.theme = props.theme;
-  }, [props.theme]);
+    if (planeMarker.current) planeMarker.current.getElement().dataset.theme = latest.current.theme;
+    syncRouteStyle();
+  }
+  useEffect(syncTheme, [props.theme]);
   // Route en aperçu : encre en tirets (le magenta est réservé à la route active).
-  useEffect(() => {
+  function syncRouteStyle() {
     const m = map.current;
     if (!m || !loaded.current || !m.getLayer("route-line")) return;
     const tk = tokens();
-    const pv = props.routePreview === true;
+    const pv = latest.current.routePreview === true;
     m.setPaintProperty("route-line", "line-color", pv ? tk.ink : tk.route);
     m.setPaintProperty("route-line", "line-dasharray", pv ? [2, 1.6] : undefined);
     m.setLayoutProperty("route-line", "line-cap", pv ? "butt" : "round");
     m.setPaintProperty("route-casing", "line-color", pv ? tk.paper : tk.routeCasing);
-  }, [props.routePreview, props.theme, props.route]);
+  }
+  useEffect(syncRouteStyle, [props.routePreview, props.route]);
 
   // Avion, vecteur vitesse, bulles de temps et suivi.
   useEffect(() => {

@@ -94,6 +94,25 @@ export function saveFiguresColor(color: boolean): void {
   }
 }
 
+const THEME_KEY = "lim.theme.v1";
+
+/** Mode jour (défaut) ou nuit, gardé sur cet appareil. Jamais activé de lui-même : seul le pilote choisit. */
+export function loadTheme(): "day" | "night" {
+  try {
+    return localStorage.getItem(THEME_KEY) === "night" ? "night" : "day";
+  } catch {
+    return "day";
+  }
+}
+
+export function saveTheme(theme: "day" | "night"): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* stockage bloqué : valable pour la session */
+  }
+}
+
 const PERF_KEY = "lim.perf.v1";
 
 /** Performances de croisière saisies par l'utilisateur. Aucune valeur par défaut : ce sont des données d'avion, pas des constantes. */
