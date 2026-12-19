@@ -45,6 +45,7 @@ import { useAircraft } from "./aircraftStore";
 import { computeFuelSheet } from "./fuel";
 import { SpacesTab } from "./SpacesTab";
 import { FlightProfile } from "./FlightProfile";
+import { requestPersistence } from "./opfs";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
@@ -983,6 +984,8 @@ export function App() {
     }
   };
   const visibleAirspaces = useMemo(() => (aspSet?.items ?? []).filter((a) => visibleGroups.includes(a.group)), [aspSet, visibleGroups]);
+  // Demande au navigateur de ne pas effacer routes, avions et réglages (sinon ils peuvent disparaître après des semaines sans ouvrir l'appli).
+  useEffect(() => { void requestPersistence(); }, []);
   const [flightProfile, setFlightProfileState] = useState<FlightProfilePrefs>(loadFlightProfile);
   const setFlightProfile = (patch: Partial<FlightProfilePrefs>) => setFlightProfileState((prev) => { const n = { ...prev, ...patch }; saveFlightProfile(n); return n; });
   const onSpacesTab = screen === "nav" && tab === 3;

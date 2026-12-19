@@ -77,3 +77,19 @@ export async function importBackup(text: string): Promise<Record<BackupStore, nu
   }
   return counts;
 }
+
+/** Date de la dernière sauvegarde exportée (hors préfixe « lim. » : elle n'entre pas dans la sauvegarde elle-même). */
+const LAST_BACKUP_KEY = "backupMeta.lastExportMs";
+export const loadLastBackup = (): number | null => {
+  try { const v = Number(localStorage.getItem(LAST_BACKUP_KEY)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+};
+export const saveLastBackup = (ms: number): void => {
+  try { localStorage.setItem(LAST_BACKUP_KEY, String(ms)); } catch { /* stockage bloqué */ }
+};
+
+/** Ancienneté de la dernière sauvegarde : jamais, ancienne (plus de 30 jours) ou récente. */
+export function backupStatus(lastMs: number | null, nowMs: number): { level: "never" | "old" | "ok"; days: number | null } {
+  if (lastMs === null) return { level: "never", days: null };
+  const days = Math.floor(Math.max(0, nowMs - lastMs) / 86_400_000);
+  return { level: days > 30 ? "old" : "ok", days };
+}

@@ -29,3 +29,13 @@ describe("sauvegarde", () => {
     expect(() => parseBackup(text)).toThrow(msg);
   });
 });
+
+import { backupStatus } from "./backup";
+describe("ancienneté de la dernière sauvegarde", () => {
+  const now = Date.UTC(2026, 11, 20);
+  it("jamais, récente, ancienne (plus de 30 jours)", () => {
+    expect(backupStatus(null, now)).toEqual({ level: "never", days: null });
+    expect(backupStatus(now - 3 * 86_400_000, now)).toEqual({ level: "ok", days: 3 });
+    expect(backupStatus(now - 31 * 86_400_000, now)).toEqual({ level: "old", days: 31 });
+  });
+});

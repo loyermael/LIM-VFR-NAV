@@ -1,16 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./ui/Icon";
 import { t, type Key, type Lang } from "./i18n";
-import { BackupError, exportBackup, importBackup } from "./backup";
+import { BackupError, backupStatus, exportBackup, importBackup, loadLastBackup, saveLastBackup } from "./backup";
+import { requestPersistence } from "./opfs";
 import { downloadFile } from "./download";
 
 /** Réglages « Sauvegarde » : copier ses routes, avions, traces et réglages d'un appareil à l'autre, sans serveur. */
 export function BackupPanel(p: { lang: Lang }) {
   const T = (k: Key) => t(p.lang, k);
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
+  const [lastMs, setLastMs] = useState<number | null>(loadLastBackup);
+  /** Stockage protégé : null = inconnu (navigateur sans cette fonction). */
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try { setPersisted((await navigator.storage?.persisted?.()) ?? null); } catch { setPersisted(null); }
+    })();
+  }, []);
+  const st = backupStatus(lastMs, Date.now());
   return (
     <div>
       <h3>{T("bk.title")}</h3>
+      <div className={`bk-state ${st.level === "ok" && persisted !== false ? "ok" : "warn"}`} role="status">
+        <p><b>{T("bk.last")} :</b> {st.level === "never" ? T("bk.never") : `${new Date(lastMs as number).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")} (${st.days} ${T("bk.days")})`}</p>
+        <p>
+          <b>{T("bk.protected")} :</b> {persisted === null ? T("bk.unknown") : persisted ? T("bk.yes") : T("bk.no")}
+          {persisted === false && <button className="linkbtn" onClick={async () => setPersisted(await requestPersistence())}>{T("bk.ask")}</button>}
+        </p>
+        {(st.level !== "ok" || persisted === false) && <p className="muted small">{T("bk.warnText")}</p>}
+      </div>
       <p className="muted small">{T("bk.help")}</p>
       <div className="choices">
         <button
@@ -18,6 +36,8 @@ export function BackupPanel(p: { lang: Lang }) {
           onClick={async () => {
             try {
               downloadFile(`lim-vfr-nav-${new Date().toISOString().slice(0, 10)}.json`, await exportBackup(), "application/json");
+              saveLastBackup(Date.now());
+              setLastMs(loadLastBackup());
               setMsg({ text: T("bk.exported"), error: false });
             } catch (e) {
               setMsg({ text: e instanceof Error ? e.message : String(e), error: true });

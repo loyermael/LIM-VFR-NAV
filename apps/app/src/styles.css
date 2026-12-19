@@ -1311,3 +1311,8 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .air-name { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .air-name .icon { flex: none; color: var(--ink-muted); }
 .air-main .air-name { width: 100%; }
+
+.bk-state { display: grid; gap: var(--sp-1); padding: var(--sp-3); border: 3px solid var(--zone-good); background: var(--field); margin-bottom: var(--sp-3); }
+.bk-state.warn { border-color: var(--caution); }
+.bk-state p { margin: 0; font-family: var(--font-mono); font-size: 13px; }
+.linkbtn { margin-left: var(--sp-2); min-height: 32px; padding: 0 var(--sp-2); border: var(--rule-line); background: transparent; font-family: var(--font-mono); font-size: 12px; font-weight: 700; cursor: pointer; }
