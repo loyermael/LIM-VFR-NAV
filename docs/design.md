@@ -75,3 +75,12 @@ Maquette avant / après : `apps/app/design-vol.html`.
 - **Images** : le plan IGN (un dessin) est inversé ; photos, relief, cartes importées et VAC sont seulement assombris, jamais recolorés.
 - **Ligne de vol** hors de la carte : prochain point, distance, altitude si un point est visé ; sinon vitesse, route, altitude. « GPS PERDU » remplace tout si le signal est perdu.
 - **Prudence** : `--caution` pour les symboles, filets et aplats ; `--caution-ink` pour tout texte orange (5,9:1 le jour). États (pastilles du Log, des Espaces) : 14 px minimum.
+
+## Paysage, panneaux et finitions (validé sur maquette le 19/12/2026)
+Maquette avant / après : `apps/app/design-panneaux.html`.
+- **Téléphone couché** (`LANDSCAPE` dans `App.tsx`, même condition dans `styles.css`) : instruments en colonne à droite (252 px), boutons de carte de 48 px en deux colonnes, fiches ouvertes sur le côté, Docs / Données / Réglages dans « Plus » (aussi sur tablette en portrait, jusqu'à 1020 px).
+- **Un seul panneau à la fois** : toute ouverture passe par `closePanels()`. Sur écran large, « Calques » prend la place du panneau Route, qui revient à la fermeture.
+- **Boutons de carte et fiches** (`mapLayout.ts`) : les boutons remontent au-dessus de la fiche ; si la place manque, la colonne se réduit (zoom, centrer, orientation, puis centrer et orientation, puis rien), jamais un bouton coupé.
+- **Alerte GPS une seule fois** : bannière jusqu'à ce qu'on la touche, puis pastille ; un changement d'état du GPS ramène la bannière. Jamais de disparition automatique.
+- **Instruments** : libellés courts sur une ligne ; la référence d'altitude (QNH, BARO, GPS) est sous la valeur et toujours affichée.
+- **Bouton indisponible** : neutre, en pointillés, jamais jaune pâle ; dire la raison à côté quand elle n'est pas évidente. Fermer : 48 px. Texte : 12 px minimum. Pas de barre pour un seul onglet.

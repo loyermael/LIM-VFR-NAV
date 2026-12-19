@@ -70,6 +70,7 @@ export function TimersTab(p: TimersProps) {
         {running
           ? <Button icon="square" onClick={() => p.onCd(cdCancel(p.cd))}>{T("tm.cancel")}</Button>
           : <Button role="primary" icon="play" disabled={p.cd.durationMs <= 0} onClick={() => p.onCd(cdStart(p.cd, p.nowMs))}>{T("tm.start")}</Button>}
+        {!running && p.cd.durationMs <= 0 && <span className="muted">{T("tm.pick")}</span>}
       </div>
       <p className="muted small">{T("tm.alarmNote")}</p>
 
@@ -104,9 +105,9 @@ function Profile(p: { points: readonly TrackPoint[]; pick: (pt: TrackPoint) => n
     <svg viewBox={`0 0 ${W} ${H}`} className="balchart" role="img" aria-label={`${p.label} (${p.unit})`}>
       <path d={d} fill="none" stroke="var(--ink)" strokeWidth="1.5" />
       {p.cursorT !== null && <line x1={sx(p.cursorT)} y1={T0} x2={sx(p.cursorT)} y2={H - B} stroke="var(--signal)" strokeWidth="1.5" />}
-      <text x={L - 4} y={T0 + 8} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(hi)}</text>
-      <text x={L - 4} y={H - B} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(lo)}</text>
-      <text x={L} y={H - 2} fontSize="10" fontFamily="var(--font-mono)" fill="var(--ink-muted)">{p.label} ({p.unit})</text>
+      <text x={L - 4} y={T0 + 8} fontSize="12" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(hi)}</text>
+      <text x={L - 4} y={H - B} fontSize="12" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(lo)}</text>
+      <text x={L} y={H - 2} fontSize="12" fontFamily="var(--font-mono)" fill="var(--ink-muted)">{p.label} ({p.unit})</text>
     </svg>
   );
 }

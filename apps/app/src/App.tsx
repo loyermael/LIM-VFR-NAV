@@ -47,6 +47,7 @@ import { SpacesTab } from "./SpacesTab";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
+import { mapControls, sheetCoversControls, type MapControls } from "./mapLayout";
 import { bottomBar, lineFields, nextFlightLatch } from "./flightBar";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
@@ -136,23 +137,29 @@ function useWide(): boolean {
   return wide;
 }
 
-/** Téléphone en portrait (≤ 600 px) : les écrans rares passent derrière un bouton « Plus ». */
-function usePhone(): boolean {
-  const query = "(max-width: 600px)";
-  const [phone, setPhone] = useState(() => window.matchMedia(query).matches);
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const m = window.matchMedia(query);
-    const onChange = () => setPhone(m.matches);
+    const onChange = () => setOn(m.matches);
+    onChange();
     m.addEventListener("change", onChange);
     return () => m.removeEventListener("change", onChange);
-  }, []);
-  return phone;
+  }, [query]);
+  return on;
 }
+/** Téléphone en portrait (≤ 600 px) : les écrans rares passent derrière un bouton « Plus ». */
+const PHONE = "(max-width: 600px)";
+/** Téléphone couché : instruments en colonne à droite, bibliothèque et réglages dans « Plus ». Même condition que dans styles.css. */
+const LANDSCAPE = "(orientation: landscape) and (min-width: 601px) and (max-width: 1000px) and (max-height: 500px)";
 
 export function App() {
   const [lang, setLang] = useState<Lang>(detectLang);
   const wide = useWide();
-  const phone = usePhone();
+  const phone = useMedia(PHONE);
+  const landscape = useMedia(LANDSCAPE);
+  /** Les huit boutons ne tiennent pas (tablette en portrait, téléphone couché) : bibliothèque et réglages dans « Plus ». */
+  const narrow = useMedia("(min-width: 601px) and (max-width: 1020px)");
   const [moreOpen, setMoreOpen] = useState(false);
   // L'avertissement est volontairement redemandé à chaque lancement (jamais mémorisé).
   const [accepted, setAccepted] = useState(false);
@@ -269,6 +276,7 @@ export function App() {
       setDetails(null);
       setDirectOpen(false);
       setSelectedPoint(null);
+      setAdInfo(null);
       setDrawer(false);
       setEditMode(false);
     };
@@ -559,13 +567,21 @@ export function App() {
   // Menu rond autour d'un terrain touché sur la carte.
   const [adMenu, setAdMenu] = useState<{ airfield: Airfield; x: number; y: number } | null>(null);
   const [adInfo, setAdInfo] = useState<Airfield | null>(null);
+  /** Un seul panneau à la fois sur la carte : à appeler avant d'en ouvrir un autre. */
+  const closePanels = () => {
+    setDrawer(false);
+    setDirectOpen(false);
+    setCellSheet(null);
+    setDetails(null);
+    setSelectedPoint(null);
+    setAdInfo(null);
+  };
   const onAirfieldTap = (h: { id: string; x: number; y: number } | null) => {
     if (!h) return setAdMenu(null);
     const af = aptById.get(h.id);
     if (!af) return;
     setFollow(false); // la carte ne bouge plus : le menu reste accroché au terrain
-    setDetails(null);
-    setCellSheet(null);
+    closePanels();
     // Le menu rond déborde de 88 px à gauche / droite et de 78 px en haut / bas : on le recentre pour qu'aucun bouton ne sorte de la carte.
     const box = document.querySelector(".stage")?.getBoundingClientRect();
     const mx = box ? Math.min(Math.max(h.x, 140), Math.max(140, box.width - 140)) : h.x;
@@ -580,7 +596,7 @@ export function App() {
   };
   /** Double-tap : les espaces et terrains sont remplacés par leur fiche complète. */
   const onDoubleTap = (found: TappedFeature[]) => {
-    setCellSheet(null);
+    closePanels();
     // Espaces d'abord, du plafond le plus haut au plus bas ; le reste (terrains…) garde son ordre ensuite.
     const spaces = found.filter((f) => f.layerName === "asp" && aspById.has(String((f.properties as { id?: unknown }).id ?? "")));
     const sortedSpaces = sortAirspacesTopDown(spaces.map((f) => ({ f, ...aspById.get(String((f.properties as { id?: unknown }).id ?? ""))! }))).map((x) => x.f);
@@ -681,9 +697,8 @@ export function App() {
     saveAltitude(next, qnhSetAt.current, offsetSetAt.current);
   };
   const openCell = (id: CellId) => {
-    setDetails(null);
-    setDrawer(false);
-    setCellSheet((cur) => (cur === id ? null : id));
+    closePanels();
+    setCellSheet(cellSheet === id ? null : id);
   };
   const chooseGpsAlt = (v: GpsAltitudeRef) => {
     setGpsAltRef(v);
@@ -1077,7 +1092,7 @@ export function App() {
   const open = (s: Screen) => {
     setScreen(s);
     setTab(0);
-    setDrawer(false);
+    closePanels();
     if (s === "nav") setRouteView("list");
   };
   /** « Retour » remonte d'un niveau : du détail d'une route vers la liste, sinon vers la carte. */
@@ -1165,6 +1180,28 @@ export function App() {
     () => (fix && fv && status !== "lost" && (fv.groundSpeed ?? 0) >= 20 ? airspaceAhead(fix.position, fv.trackTrue, fv.groundSpeed as number, fv.altitudeMsl, visibleAirspaces) : null),
     [fix, fv, status, visibleAirspaces],
   );
+  /** Panneau ouvert en bas de la carte : sa hauteur et la carte restée libre, pour remonter les boutons au-dessus. */
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [sheetBox, setSheetBox] = useState<{ height: number; free: number } | null>(null);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const sheet = landscape ? null : stage?.querySelector<HTMLElement>(":scope > .sheet");
+    if (!stage || !sheet) { setSheetBox(null); return; }
+    const measure = () => {
+      const a = stage.getBoundingClientRect();
+      const b = sheet.getBoundingClientRect();
+      setSheetBox(sheetCoversControls(b.left, a.left) ? { height: Math.round(b.height), free: Math.round(a.height - b.height) } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage);
+    ro.observe(sheet);
+    return () => ro.disconnect();
+  }, [accepted, screen, wide, landscape, directOpen, cellSheet, details, selectedPoint, adInfo]);
+  /** Bannière GPS touchée : elle laisse la place à la pastille, jusqu'au prochain changement d'état du GPS. */
+  const [gpsAck, setGpsAck] = useState<string | null>(null);
+  useEffect(() => setGpsAck(null), [status]);
+
   if (!accepted) {
     return (
       <main className="warning">
@@ -1192,10 +1229,11 @@ export function App() {
   const qnhText = formatQuantity("pressure", prefs, altSettings.qnh);
   const calibrated = altSettings.offset !== 0 && altSettings.mode !== "gps" && !fromBaro;
   const baroFallback = altSettings.source === "baro" && !fromBaro && altSettings.mode !== "gps";
-  const altLabel =
+  /** Sous l'altitude : la référence de la valeur (QNH, baromètre ou GPS), jamais masquée. */
+  const altRef =
     altSettings.mode === "gps"
-      ? T("alt.short.gps")
-      : `${T(altSettings.mode === "fl" ? "alt.short.fl" : fromBaro ? "alt.short.baro" : "alt.short.qnh")} ${qnhText}${calibrated ? "*" : ""}${baroFallback ? " GPS" : ""}`;
+      ? "GPS"
+      : `${altSettings.mode !== "fl" && fromBaro ? "BARO" : "QNH"} ${qnhText}${calibrated ? "*" : ""}${baroFallback ? " GPS" : ""}`;
   const altValue =
     altM === null
       ? "---"
@@ -1205,12 +1243,12 @@ export function App() {
   const altUnit = altSettings.mode === "fl" ? "FL" : unitLabel("altitude", prefs);
 
   const cells: { id: CellId | null; label: string; value: string; unit?: string; sub?: string | undefined }[] = [
-    { id: "gs", label: T("data.gs"), value: live ? formatQuantity("groundSpeed", prefs, fv.groundSpeed ?? NaN) : "---", unit: unitLabel("groundSpeed", prefs) },
-    { id: "trk", label: T("data.trk"), value: formatAngle(trackShown), unit: unitLabel("track", prefs, lang) },
-    { id: null, label: T("data.wpt"), value: targetPoint?.name ?? "---" },
-    { id: "alt", label: altLabel, value: altValue, unit: altUnit },
-    { id: "brg", label: T("data.brg"), value: direct ? formatAngle(prefs.bearing === "mag" ? direct.magneticBearing : direct.trueBearing) : "---", unit: unitLabel("bearing", prefs, lang) },
-    { id: "dist", label: T("data.dist"), value: direct ? formatQuantity("distance", prefs, direct.distance) : "---", sub: direct ? formatDuration(direct.timeToGo) : undefined, unit: unitLabel("distance", prefs) },
+    { id: "gs", label: T("cell.gs"), value: live ? formatQuantity("groundSpeed", prefs, fv.groundSpeed ?? NaN) : "---", unit: unitLabel("groundSpeed", prefs) },
+    { id: "trk", label: T("cell.trk"), value: formatAngle(trackShown), unit: unitLabel("track", prefs, lang) },
+    { id: null, label: T("cell.wpt"), value: targetPoint?.name ?? "---" },
+    { id: "alt", label: T(altSettings.mode === "fl" ? "cell.fl" : "cell.alt"), value: altValue, unit: altUnit, sub: altRef },
+    { id: "brg", label: T("cell.brg"), value: direct ? formatAngle(prefs.bearing === "mag" ? direct.magneticBearing : direct.trueBearing) : "---", unit: unitLabel("bearing", prefs, lang) },
+    { id: "dist", label: T("cell.dist"), value: direct ? formatQuantity("distance", prefs, direct.distance) : "---", sub: direct ? formatDuration(direct.timeToGo) : undefined, unit: unitLabel("distance", prefs) },
   ];
 
   const tabs = screen === "nav" ? NAV_TABS : screen === "aircraft" ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "traces" ? TRACES_TABS : screen === "settings" ? SETTINGS_TABS : null;
@@ -1223,7 +1261,7 @@ export function App() {
   const toggle = (sc: Screen) => open(screen === sc ? "map" : sc);
   /** Barre d'outils : actions sur la carte | préparer et voler | bibliothèque | réglages (`sep` = séparateur visuel avant). */
   const toolbar: { label: Key; action: () => void; pressed?: boolean; sep?: boolean; more?: boolean; critical?: boolean; icon: IconName }[] = [
-    { icon: "navigation", label: "tb.direct", critical: true, action: () => { open("map"); setCellSheet(null); setDetails(null); setDirectOpen((v) => !v); } },
+    { icon: "navigation", label: "tb.direct", critical: true, pressed: directOpen && mapActive, action: () => { open("map"); setDirectOpen(!(directOpen && mapActive)); } },
     { icon: "route", label: "tb.route", action: () => toggle("nav"), pressed: screen === "nav", sep: true },
     { icon: "plane", label: "tb.aircraft", action: () => toggle("aircraft"), pressed: screen === "aircraft", more: true },
     { icon: "cloud-sun", label: "tb.weather", action: () => toggle("wx"), pressed: screen === "wx", more: true },
@@ -1240,15 +1278,16 @@ export function App() {
   type Sev = "alert" | "caution" | "info";
   const dataAge = aspSet ? datasetFreshness(new Date(aspSet.meta.exportedAtMs), new Date(now)) : null;
   const dataOld = dataAge !== null && (dataAge.stale || dataAge.beforeCurrentCycle);
-  const candidates: { text: string; sev: Sev; onClick?: () => void; action?: string }[] = [];
+  const candidates: { text: string; sev: Sev; onClick?: () => void; action?: string; gps?: boolean }[] = [];
+  const gpsMsg = gpsAck !== status;
   if (cdFired) candidates.push({ text: T("tm.done"), sev: "alert" });
   if (trafficAlert) candidates.push({ text: trafficText(trafficAlert, fv?.trackTrue ?? null, prefs, T("lk.trafficAlert")), sev: "alert" });
-  if (status === "lost") candidates.push({ text: T("gps.lost"), sev: "alert" });
+  if (gpsMsg && status === "lost") candidates.push({ text: T("gps.lost"), sev: "alert", gps: true });
   if (link.config.enabled && link.decoder.messages > 0 && linkStream === "lost") candidates.push({ text: T("lk.lostBanner"), sev: "alert" });
   if (fv?.variationOutOfRange) candidates.push({ text: T("mag.expired"), sev: "alert" });
   if (vacMsg) candidates.push({ text: vacMsg.text, sev: vacMsg.alert ? "alert" : "info", onClick: () => setBanner(null) });
-  if (gpsError && !fix) candidates.push({ text: T("gps.error"), sev: "caution" });
-  if (status === "stale" || status === "poor") candidates.push({ text: T("gps.stale"), sev: "caution" });
+  if (gpsMsg && gpsError && !fix) candidates.push({ text: T("gps.error"), sev: "caution", gps: true });
+  if (gpsMsg && (status === "stale" || status === "poor")) candidates.push({ text: T("gps.stale"), sev: "caution", gps: true });
   if (dataOld && dataAge) candidates.push({ text: `${T("data.oldBanner")} (${dataAge.ageDays} ${T("data.days")})`, sev: "caution", onClick: () => open("data") });
   if (aspAhead) {
     const sec = Math.round(aspAhead.seconds / 5) * 5;
@@ -1259,37 +1298,47 @@ export function App() {
       sev: aspAhead.seconds <= 120 ? "alert" : "caution",
     });
   }
-  if (status === "none") candidates.push({ text: T("gps.waiting"), sev: "info" });
+  if (gpsMsg && status === "none") candidates.push({ text: T("gps.waiting"), sev: "info", gps: true });
   if (pack.baseUrl && !pack.installed.country) candidates.push({ text: T("dp.choose"), action: T("dp.chooseBtn"), sev: "info", onClick: () => open("data") });
   const rank: Record<Sev, number> = { alert: 0, caution: 1, info: 2 };
   const ordered = candidates.map((c, i) => ({ c, i })).sort((x, y) => rank[x.c.sev] - rank[y.c.sev] || x.i - y.i).map((x) => x.c);
   const banner = ordered[0] ? { ...ordered[0], alert: ordered[0].sev === "alert", more: ordered.length - 1 } : null;
 
+  const fold = phone || narrow;
+  const folded = (b: { more?: boolean; label: Key }) => (phone ? !!b.more : narrow && (b.label === "tb.docs" || b.label === "tb.data" || b.label === "tb.settings"));
+  const ctl: MapControls = landscape ? "all" : mapControls(sheetBox?.free ?? null);
+  const drawTools = (
+    <>
+      <button aria-pressed={editMode} aria-label={T("tool.draw")} title={T("tool.draw")} onClick={() => setEditMode((v) => !v)}><Icon name="pencil" size={24} /></button>
+      <button aria-pressed={flightProfile.on} aria-label={T("fp.show")} title={T("fp.show")} onClick={() => setFlightProfile({ on: !flightProfile.on })}><Icon name="chart-line" size={24} /></button>
+    </>
+  );
+
   return (
-    <div className="app">
+    <div className={bar === "grid" ? "app with-grid" : "app"}>
       <nav className="toolbar" aria-label={T("toolbar.aria")}>
-        {toolbar.filter((b) => !(phone && b.more)).map((b) => (
+        {toolbar.filter((b) => !folded(b)).map((b) => (
           <button key={b.label} className={["has-icon", b.sep ? "sep" : "", b.critical ? "btn-critical" : ""].filter(Boolean).join(" ")} aria-pressed={b.pressed} onClick={b.action}>
             <Icon name={b.icon} size={20} />
             {T(b.label)}
           </button>
         ))}
-        {phone && (
-          <button className="sep has-icon" aria-haspopup="menu" aria-expanded={moreOpen} aria-pressed={toolbar.some((b) => b.more && b.pressed)} onClick={() => setMoreOpen((o) => !o)}>
+        {fold && (
+          <button className="sep has-icon" aria-haspopup="menu" aria-expanded={moreOpen} aria-pressed={toolbar.some((b) => folded(b) && b.pressed)} onClick={() => setMoreOpen((o) => !o)}>
             <Icon name="ellipsis" size={20} />
             {T("tb.more")}
           </button>
         )}
       </nav>
-      {phone && moreOpen && (
+      {fold && moreOpen && (
         <div className="morepop" role="menu">
-          {toolbar.filter((b) => b.more).map((b) => (
+          {toolbar.filter(folded).map((b) => (
             <button key={b.label} className="has-icon" role="menuitem" aria-pressed={b.pressed} onClick={() => { setMoreOpen(false); b.action(); }}><Icon name={b.icon} size={20} />{T(b.label)}</button>
           ))}
         </div>
       )}
 
-      <div className={split ? "stage split" : "stage"}>
+      <div ref={stageRef} className={["stage", split ? "split" : "", sheetBox ? "lifted" : "", ctl === "none" ? "noctl" : ""].filter(Boolean).join(" ")}>
         <MapView
           onHover={onMapHover}
           cursor={cursorPos}
@@ -1324,7 +1373,7 @@ export function App() {
           lang={lang}
           fitRequest={fit}
           onMapTap={onMapTap}
-          onPointTap={(i) => { setDirectOpen(false); setCellSheet(null); setDetails(null); setSelectedPoint(i); }}
+          onPointTap={(i) => { closePanels(); setSelectedPoint(i); }}
           onPointMove={onPointMove}
           ceilingFL={ceiling}
           onDoubleTap={onDoubleTap}
@@ -1342,8 +1391,8 @@ export function App() {
 
         {mapActive && (
           <div className="maptop">
-          {/* Cockpit silencieux : rien tant que le GPS est bon. */}
-          {status !== "ok" && (
+          {/* Cockpit silencieux : rien tant que le GPS est bon, et jamais la même alerte deux fois (bannière ou pastille). */}
+          {status !== "ok" && !banner?.gps && (
           <div className={`gps-chip gps-${status === "lost" ? "lost" : status === "none" ? "none" : "weak"}`}>
             <span className="dot" aria-hidden="true" />
             {T(status === "lost" ? "gps.chip.lost" : status === "none" ? "gps.chip.none" : "gps.chip.weak")}
@@ -1384,7 +1433,7 @@ export function App() {
               vacState={vacState}
               onClose={() => setAdMenu(null)}
               onDirect={() => { pickAirfield(af); setAdMenu(null); }}
-              onInfo={() => { setAdInfo(af); setAdMenu(null); }}
+              onInfo={() => { closePanels(); setAdInfo(af); setAdMenu(null); }}
               onAddToRoute={() => { addAirfieldToRoute(af); setAdMenu(null); }}
               onVac={() => {
                 setAdMenu(null);
@@ -1446,30 +1495,40 @@ export function App() {
             <Button role="primary" size="prep" icon="download" onClick={banner.onClick}>{banner.action}</Button>
           </div>
         )}
-        {banner && !banner.action && (
+        {banner && !banner.action && !banner.gps && (
           <div className={`banner ${banner.sev}`} role={banner.onClick ? "button" : banner.alert ? "alert" : "status"} tabIndex={banner.onClick ? 0 : undefined} onClick={banner.onClick} onKeyDown={(e) => e.key === "Enter" && banner.onClick?.()} style={banner.onClick ? { cursor: "pointer" } : undefined}>
             <Icon name={banner.sev === "alert" ? "triangle-alert" : banner.sev === "caution" ? "diamond-alert" : "info"} size={20} />
             <span>{banner.text}</span>
             {banner.more > 0 && <span className="banner-more">+{banner.more}</span>}
           </div>
         )}
+        {banner?.gps && (
+          <div className={`banner gpsmsg ${banner.sev}`} role={banner.alert ? "alert" : "status"} onClick={() => setGpsAck(status)}>
+            <Icon name={banner.sev === "alert" ? "triangle-alert" : banner.sev === "caution" ? "diamond-alert" : "info"} size={20} />
+            <span>{banner.text}</span>
+            {banner.more > 0 && <span className="banner-more">+{banner.more}</span>}
+            <button className="banner-x" aria-label={T("close")} title={T("close")}><Icon name="x" size={20} /></button>
+          </div>
+        )}
 
         {mapActive && (
           <>
-            <button className="layersbtn" aria-pressed={drawer} aria-label={T("layers.title")} title={T("layers.title")} aria-expanded={drawer} onClick={() => setDrawer((d) => !d)}>
+            <button className="layersbtn" aria-pressed={drawer} aria-label={T("layers.title")} title={T("layers.title")} aria-expanded={drawer} onClick={() => { closePanels(); setDrawer(!drawer); }}>
               <Icon name="layers" size={24} />
             </button>
             <button className="nightbtn" aria-label={T(theme === "day" ? "theme.toNight" : "theme.toDay")} title={T(theme === "day" ? "theme.toNight" : "theme.toDay")} onClick={toggleTheme}>
               <Icon name={theme === "day" ? "moon" : "sun"} size={24} />
             </button>
-            <div className="mapctl">
+            {landscape && <div className="mapctl mapctl-r">{drawTools}</div>}
+            {ctl !== "none" && <div className="mapctl" style={sheetBox ? { bottom: sheetBox.height + 12 } : undefined}>
+              {ctl !== "center" && <>
               <button aria-label={T("map.zoomIn")} title={T("map.zoomIn")} onClick={() => setZoomCommand((z) => ({ delta: 1, nonce: z.nonce + 1 }))}><Icon name="plus" size={24} /></button>
               <button aria-label={T("map.zoomOut")} title={T("map.zoomOut")} onClick={() => setZoomCommand((z) => ({ delta: -1, nonce: z.nonce + 1 }))}><Icon name="minus" size={24} /></button>
+              </>}
               <button aria-pressed={follow} aria-label={T("tb.center")} title={T("tb.center")} onClick={() => setFollow(true)}><Icon name="locate-fixed" size={24} /></button>
-              <button aria-pressed={editMode} aria-label={T("tool.draw")} title={T("tool.draw")} onClick={() => setEditMode((v) => !v)}><Icon name="pencil" size={24} /></button>
-              <button aria-pressed={flightProfile.on} aria-label={T("fp.show")} title={T("fp.show")} onClick={() => setFlightProfile({ on: !flightProfile.on })}><Icon name="chart-line" size={24} /></button>
+              {ctl === "all" && !landscape && drawTools}
               <button aria-pressed={orientation === "track"} aria-label={T(orientation === "north" ? "map.northUp" : "map.trackUp")} title={T(orientation === "north" ? "map.northUp" : "map.trackUp")} onClick={() => setOrientation(orientation === "north" ? "track" : "north")}><Icon name={orientation === "north" ? "north-up" : "track-up"} size={24} /></button>
-            </div>
+            </div>}
           {stripVisible && route && (
             <FlightProfile
               lang={lang}
@@ -1492,7 +1551,7 @@ export function App() {
           <aside className="sheet" aria-label={T("details.title")}>
             <header>
               <h2>{T("details.title")}</h2>
-              <Button size="compact" icon="x" aria-label={T("close")} onClick={() => setDetails(null)} />
+              <Button size="prep" icon="x" aria-label={T("close")} onClick={() => setDetails(null)} />
             </header>
             {details.length === 0 ? (
               <p className="muted">{T("details.empty")}</p>
@@ -1586,7 +1645,7 @@ export function App() {
           <aside className="drawer" aria-label={T("layers.title")}>
             <header className="drawer-head">
               <h2>{T("layers.title")}</h2>
-              <Button size="compact" icon="x" aria-label={T("close")} onClick={() => setDrawer(false)} />
+              <Button size="prep" icon="x" aria-label={T("close")} onClick={() => setDrawer(false)} />
             </header>
 
             <h3>{T("lay.base")}</h3>
@@ -2011,7 +2070,7 @@ export function App() {
             ) : (
               <p className="muted">{T("soon")}</p>
             )}
-            {tabs && (
+            {tabs && tabs.length > 1 && (
               <nav className="tabs">
                 {tabs.map((k, i) => (
                   <button key={k} className="tabbtn" aria-current={tab === i ? "page" : undefined} onClick={() => setTab(i)}>

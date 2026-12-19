@@ -77,20 +77,20 @@ export function BalanceChart(p: { aircraft: Aircraft; phases: ChartPhase[]; labe
         {ax.ticks.map((x) => (
           <g key={`x${x}`}>
             <line x1={sx(x)} y1={T} x2={sx(x)} y2={H - B} stroke="var(--hair)" />
-            <text x={sx(x)} y={H - B + 15} fontSize="11" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{x.toFixed(xDec)}</text>
+            <text x={sx(x)} y={H - B + 15} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{x.toFixed(xDec)}</text>
           </g>
         ))}
         {ay.ticks.map((y) => (
           <g key={`y${y}`}>
             <line x1={L} y1={sy(y)} x2={W - R} y2={sy(y)} stroke="var(--hair)" />
-            <text x={L - 5} y={sy(y) + 4} fontSize="11" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(y)}</text>
+            <text x={L - 5} y={sy(y) + 4} fontSize="12" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(y)}</text>
           </g>
         ))}
         <polygon points={poly} fill="var(--paper-2)" stroke="var(--ink)" strokeWidth="2" />
         {maxMass !== null && (
           <g>
             <line x1={L} y1={sy(maxMass)} x2={W - R} y2={sy(maxMass)} stroke="var(--signal)" strokeWidth="1.5" strokeDasharray="6 4" />
-            <text x={W - R - 4} y={sy(maxMass) - 5} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end" fill="var(--signal)">{p.label("bal.maxMass")} {maxMass}</text>
+            <text x={W - R - 4} y={sy(maxMass) - 5} fontSize="12" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end" fill="var(--signal)">{p.label("bal.maxMass")} {maxMass}</text>
           </g>
         )}
         {q.slice(0, -1).map((a, k) => {
@@ -114,8 +114,8 @@ export function BalanceChart(p: { aircraft: Aircraft; phases: ChartPhase[]; labe
             </g>
           );
         })}
-        <text x={(L + W - R) / 2} y={H - 4} fontSize="11" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{p.label("bal.axisArm")}</text>
-        <text x={12} y={(T + H - B) / 2} fontSize="11" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)" transform={`rotate(-90 12 ${(T + H - B) / 2})`}>{p.label("bal.axisMass")}</text>
+        <text x={(L + W - R) / 2} y={H - 4} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{p.label("bal.axisArm")}</text>
+        <text x={12} y={(T + H - B) / 2} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)" transform={`rotate(-90 12 ${(T + H - B) / 2})`}>{p.label("bal.axisMass")}</text>
       </svg>
       <div className="bal-legend">
         <span>■ {p.phases[0]?.name}</span><span>● {p.phases[1]?.name}</span><span>▲ {p.phases[2]?.name}</span>
@@ -145,24 +145,24 @@ function EnvelopeSketch({ aircraft, label }: { aircraft: Aircraft; label: { arm:
       {ax.ticks.map((x) => (
         <g key={`x${x}`}>
           <line x1={sx(x)} y1={T} x2={sx(x)} y2={H - B} stroke="var(--hair)" />
-          <text x={sx(x)} y={H - B + 14} fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{x.toFixed(xDec)}</text>
+          <text x={sx(x)} y={H - B + 14} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{x.toFixed(xDec)}</text>
         </g>
       ))}
       {ay.ticks.map((y) => (
         <g key={`y${y}`}>
           <line x1={L} y1={sy(y)} x2={W - R} y2={sy(y)} stroke="var(--hair)" />
-          <text x={L - 5} y={sy(y) + 3} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(y)}</text>
+          <text x={L - 5} y={sy(y) + 3} fontSize="12" fontFamily="var(--font-mono)" textAnchor="end" fill="var(--ink-muted)">{Math.round(y)}</text>
         </g>
       ))}
       <polygon points={e.map((v) => `${sx(v[0])},${sy(v[1])}`).join(" ")} fill="var(--paper-2)" stroke="var(--ink)" strokeWidth="2" />
       {e.map((v, i) => (
         <g key={i}>
           <circle cx={sx(v[0])} cy={sy(v[1])} r="9" fill="var(--ink)" />
-          <text x={sx(v[0])} y={sy(v[1]) + 4} fontSize="11" fontWeight="700" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--paper)">{i + 1}</text>
+          <text x={sx(v[0])} y={sy(v[1]) + 4} fontSize="12" fontWeight="700" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--paper)">{i + 1}</text>
         </g>
       ))}
-      <text x={(L + W - R) / 2} y={H - 3} fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{label.arm}</text>
-      <text x={10} y={(T + H - B) / 2} fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)" transform={`rotate(-90 10 ${(T + H - B) / 2})`}>{label.mass}</text>
+      <text x={(L + W - R) / 2} y={H - 3} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)">{label.arm}</text>
+      <text x={10} y={(T + H - B) / 2} fontSize="12" fontFamily="var(--font-mono)" textAnchor="middle" fill="var(--ink-muted)" transform={`rotate(-90 10 ${(T + H - B) / 2})`}>{label.mass}</text>
     </svg>
   );
 }

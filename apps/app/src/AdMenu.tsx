@@ -89,7 +89,7 @@ export function AdInfo(p: {
         <h2>{a.icao ? `${a.icao} · ` : ""}{a.name}</h2>
         <div className="adhead-actions">
           <Button role="primary" icon="navigation" onClick={p.onDirect}>{T("ad.direct")}</Button>
-          <Button size="compact" icon="x" aria-label={T("close")} onClick={p.onClose} />
+          <Button size="prep" icon="x" aria-label={T("close")} onClick={p.onClose} />
         </div>
       </header>
       <dl>

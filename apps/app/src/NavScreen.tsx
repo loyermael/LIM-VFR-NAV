@@ -650,7 +650,7 @@ export function PointSheet(p: {
         <h2>{p.index + 1} · {pt.name}</h2>
         <div className="adhead-actions">
           <Button role="primary" icon="navigation" onClick={() => { p.onDirect(p.index); p.onClose(); }}>{T("nav.point.direct")}</Button>
-          <Button size="compact" icon="x" aria-label={T("close")} onClick={p.onClose} />
+          <Button size="prep" icon="x" aria-label={T("close")} onClick={p.onClose} />
         </div>
       </header>
       <div className="ptsheet-fields">
@@ -724,7 +724,7 @@ export function DirectSheet(p: {
     <aside className="sheet directsheet" aria-label={T("direct.title")}>
       <header>
         <h2>{T("direct.title")}</h2>
-        <Button size="compact" icon="x" aria-label={T("close")} onClick={p.onClose} />
+        <Button size="prep" icon="x" aria-label={T("close")} onClick={p.onClose} />
       </header>
       <p className="muted small">{T("direct.help")}</p>
       {p.airfields.length > 0 && (
