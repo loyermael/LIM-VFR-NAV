@@ -1,0 +1,86 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette paysage et panneaux</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+html:has(body.index){height:auto}body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;text-transform:uppercase;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0;max-width:100%}figcaption{font-weight:600;margin-bottom:8px}
+.frame{overflow:hidden;border:2px solid var(--ink);box-sizing:content-box;max-width:100%}
+.frame iframe{border:0;display:block;transform-origin:0 0}
+.fakemap{position:absolute;inset:0}.fakemap svg{width:100%;height:100%;display:block}
+.attrib{position:absolute;right:4px;bottom:4px;z-index:1;font-size:12px;background:var(--field);color:var(--ink-muted);padding:2px 6px}
+.bn{display:flex}.bn .x{margin-left:8px}
+/* 1. Paysage */
+.after.paysage .toolbar{padding-top:4px;padding-bottom:4px}.after.paysage .toolbar button{min-height:48px;padding:0 12px;font-size:16px}
+.after.paysage .body{flex:1;min-height:0;display:flex}.after.paysage .stage{flex:1 1 auto}
+.after.paysage .datagrid{flex:0 0 252px;grid-template-columns:1fr 1fr;border-top:0;border-left:var(--rule-heavy)}
+.after.paysage .cell{padding:6px 8px;border-left:0;border-top:var(--rule-line);display:flex;flex-direction:column;justify-content:center}
+.after.paysage .cell:nth-child(-n+2){border-top:0}.after.paysage .cell:nth-child(even){border-left:var(--rule-line)}
+.after.paysage .cell .value{font-size:28px}
+.before .body{display:contents}.after:not(.paysage) .body{display:contents}
+.rightctl{position:absolute;right:12px;top:12px;z-index:2;display:flex;flex-direction:column;gap:8px}
+.rightctl button{width:56px;min-height:56px;padding:0;display:grid;place-items:center;box-shadow:var(--shadow-pop)}
+/* 2. Un seul panneau */
+.after .stage.split .drawer{right:0;width:600px;z-index:5}
+/* 3. Direct */
+.after .mapctl.up{bottom:calc(var(--sheet) + 12px);max-height:none;overflow:visible}
+/* 4 et 5 */
+.after .banner{left:12px;right:auto;transform:none}
+.after .closebtn{width:48px;min-height:48px;padding:0;display:grid;place-items:center}
+.after .cell .label span{white-space:nowrap}
+.after .gps-chip.lost-only{background:var(--signal);color:var(--on-signal);border-color:var(--ink)}.after .gps-chip.lost-only .dot{background:var(--on-signal)}
+.after button.off{background:transparent;color:var(--ink-muted);border:2px dashed var(--hair);opacity:1}
+.demo{display:grid;gap:12px;align-content:start}.demo h3{margin:8px 0 0}
+.mini{font-family:var(--font-mono);font-weight:600;display:flex;gap:16px}.mini span{font-size:10px;color:var(--ink-muted);text-transform:uppercase}
+.after .mini span{font-size:12px}
+</style></head><body><script>(()=>{
+const ICONS={"navigation":[["polygon",{"points":"3 11 22 2 13 21 11 13 3 11"}]],"route":[["circle",{"cx":"6","cy":"19","r":"3"}],["path",{"d":"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"}],["circle",{"cx":"18","cy":"5","r":"3"}]],"ellipsis":[["circle",{"cx":"12","cy":"12","r":"1"}],["circle",{"cx":"19","cy":"12","r":"1"}],["circle",{"cx":"5","cy":"12","r":"1"}]],"layers":[["path",{"d":"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"}],["path",{"d":"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"}],["path",{"d":"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"}]],"plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"minus":[["path",{"d":"M5 12h14"}]],"locate-fixed":[["line",{"x1":"2","x2":"5","y1":"12","y2":"12"}],["line",{"x1":"19","x2":"22","y1":"12","y2":"12"}],["line",{"x1":"12","x2":"12","y1":"2","y2":"5"}],["line",{"x1":"12","x2":"12","y1":"19","y2":"22"}],["circle",{"cx":"12","cy":"12","r":"7"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"pencil":[["path",{"d":"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"}],["path",{"d":"m15 5 4 4"}]],"chart-line":[["path",{"d":"M3 3v16a2 2 0 0 0 2 2h16"}],["path",{"d":"m19 9-5 5-4-4-3 3"}]],"compass":[["path",{"d":"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"}],["circle",{"cx":"12","cy":"12","r":"10"}]],"arrow-left":[["path",{"d":"m12 19-7-7 7-7"}],["path",{"d":"M19 12H5"}]],"clipboard-list":[["rect",{"width":"8","height":"4","x":"8","y":"2","rx":"1","ry":"1"}],["path",{"d":"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"}],["path",{"d":"M12 11h4"}],["path",{"d":"M12 16h4"}],["path",{"d":"M8 11h.01"}],["path",{"d":"M8 16h.01"}]],"fuel":[["line",{"x1":"3","x2":"15","y1":"22","y2":"22"}],["line",{"x1":"4","x2":"14","y1":"9","y2":"9"}],["path",{"d":"M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"}],["path",{"d":"M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"}]],"scroll-text":[["path",{"d":"M15 12h-5"}],["path",{"d":"M15 8h-5"}],["path",{"d":"M19 17V5a2 2 0 0 0-2-2H4"}],["path",{"d":"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"}]],"chevron-down":[["path",{"d":"m6 9 6 6 6-6"}]],"diamond-alert":[["path",{"d":"M12 2 22 12 12 22 2 12Z"}],["path",{"d":"M12 8v5"}],["path",{"d":"M12 16h.01"}]],"triangle-alert":[["path",{"d":"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}],["path",{"d":"M12 9v4"}],["path",{"d":"M12 17h.01"}]],"moon":[["path",{"d":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"}]],"plane":[["path",{"d":"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"}]],"cloud-sun":[["path",{"d":"M12 2v2"}],["path",{"d":"m4.93 4.93 1.41 1.41"}],["path",{"d":"M20 12h2"}],["path",{"d":"m19.07 4.93-1.41 1.41"}],["path",{"d":"M15.947 12.65a4 4 0 0 0-5.925-4.128"}],["path",{"d":"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"}]],"timer":[["line",{"x1":"10","x2":"14","y1":"2","y2":"2"}],["line",{"x1":"12","x2":"15","y1":"14","y2":"11"}],["circle",{"cx":"12","cy":"14","r":"8"}]],"file-text":[["path",{"d":"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"}],["path",{"d":"M14 2v4a2 2 0 0 0 2 2h4"}],["path",{"d":"M10 9H8"}],["path",{"d":"M16 13H8"}],["path",{"d":"M16 17H8"}]],"database":[["ellipse",{"cx":"12","cy":"5","rx":"9","ry":"3"}],["path",{"d":"M3 5V19A9 3 0 0 0 21 19V5"}],["path",{"d":"M3 12A9 3 0 0 0 21 12"}]],"settings":[["path",{"d":"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"x":[["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]],"play":[["polygon",{"points":"6 3 20 12 6 21 6 3"}]]};
+const I=(n,s=20)=>'<svg class="icon" viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(ICONS[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),AFTER=Q.get('v')==='after',PAY=S==='paysage';
+const ALL=[['navigation','Direct'],['route','Route'],['plane','Avion'],['cloud-sun','Météo'],['timer','Vol'],['file-text','Docs'],['database','Données'],['settings','Réglages']];
+function toolbar(){
+  const pc=S==='panneaux',n=pc||(PAY&&!AFTER)?8:PAY?5:2,list=ALL.slice(0,n);if(n<8)list.push(['ellipsis','Plus']);
+  return '<nav class="toolbar">'+list.map(([i,l])=>'<button class="has-icon'+(l==='Direct'?' btn-critical':'')+(['Route','Docs','Réglages','Plus'].includes(l)?' sep':'')+'" aria-pressed="'+((pc&&l==='Route')||(S==='fin'&&l==='Plus'))+'">'+I(i)+l+'</button>').join('')+'</nav>'}
+function grid(lost){const v=x=>lost?'---':x;
+  const c=AFTER?[['Vitesse','kt',v('90')],['Route','°M',v('097')],['Prochain','','WPT02'],['Altitude','ft',v('3281'),'QNH 1013'],['Relèvement','°M',v('102')],['Distance','NM',v('12.4'),lost?'':'08:16']]
+    :[['Vitesse sol','kt',v('90')],['Route','°M',v('097')],['Prochain point','','WPT02'],['ALT QNH 1013','ft',v('3281')],['Relèvement','°M',v('102')],['Distance · temps','NM',v('12.4'),lost?'':'08:16']];
+  return '<footer class="datagrid">'+c.map(([l,u,x,s])=>'<div class="cell"><div class="label"><span>'+l+'</span>'+(u?'<span>'+u+'</span>':'')+'</div><div class="value">'+x+'</div>'+(s?'<div class="sub">'+s+'</div>':'')+'</div>').join('')+'</footer>'}
+const art='<div class="fakemap"><svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice"><rect width="400" height="600" fill="#fff"/><path d="M0 0H120L80 90 30 130 0 220Z" fill="#cfe8f4"/><path d="M400 210 320 260 330 400 400 440Z" fill="#fbe9b5"/><path d="M150 360 220 330 260 420 190 480Z" fill="#fbe9b5"/><path d="M60 230 150 210 240 270 310 150M230 520 250 420 300 330" fill="none" stroke="#5fa8cf" stroke-width="2"/><circle cx="290" cy="330" r="62" fill="#1d46a6" fill-opacity=".1" stroke="#1d46a6" stroke-width="2"/><path d="M95 440 200 300 330 190" fill="none" stroke="#c2188c" stroke-width="5"/><path d="M200 284l6 14 14 6-14 4-3 12h-6l-3-12-14-4 14-6z" fill="var(--signal)" stroke="#fff"/></svg></div><div class="attrib">© OpenStreetMap</div>';
+const B={plus:'Zoom avant',minus:'Zoom arrière','locate-fixed':'Centrer',pencil:'Tracer','chart-line':'Profil',compass:'Orientation',layers:'Calques',moon:'Mode nuit'};
+const bt=l=>l.map(i=>'<button aria-label="'+B[i]+'" aria-pressed="'+(i==='locate-fixed')+'">'+I(i,24)+'</button>').join('');
+const six=['plus','minus','locate-fixed','pencil','chart-line','compass'],four=['plus','minus','locate-fixed','compass'];
+const right=l=>'<div class="rightctl">'+bt(l)+'</div>';
+const chip=(c,t)=>'<div class="gps-chip '+c+'"><span class="dot"></span>'+t+'</div>';
+const rc='<div class="routechip-wrap"><button class="routechip">'+I('route',16)+'<span class="routechip-name">Route d\'essai</span>'+I('chevron-down',16)+'</button></div>';
+const top=(c='')=>'<div class="maptop">'+c+rc+'</div>';
+const close='<button class="'+(AFTER?'closebtn':'btn-compact')+'" aria-label="Fermer">'+I('x')+'</button>';
+const direct='<section class="sheet directsheet"><header><h2>Direct vers…</h2>'+close+'</header><h3>Points de la route</h3><div class="dirlist">'+[['WPT02','12.4 NM'],['WPT03','31.0 NM'],['WPT04','58.2 NM']].map(([a,b],k)=>'<button class="dirrow" aria-pressed="'+(k===0)+'"><span>'+a+'</span><span class="dirside">'+b+'</span></button>').join('')+'</div></section>';
+const wrap=(stage,split='',lost)=>'<div class="body"><div class="stage'+split+'">'+stage+'</div>'+grid(lost)+'</div>';
+const tabs=(l,on)=>'<nav class="tabs">'+l.map(([i,t],k)=>'<button class="tabbtn"'+(k===on?' aria-current="page"':'')+'>'+I(i)+'<span>'+t+'</span></button>').join('')+'</nav>';
+const NAV=[['route','Route'],['clipboard-list','Log'],['fuel','Carburant'],['layers','Espaces'],['scroll-text','NOTAM']];
+const SC={
+ paysage:()=>wrap(art+top()+(AFTER?'<div class="mapctl">'+bt(four)+'</div>'+right(['layers','moon','pencil','chart-line']):'<div class="mapctl">'+bt(six)+'</div>'+right(['layers','moon']))),
+ panneaux:()=>wrap(art.replace('class="fakemap"','class="fakemap" style="right:600px"')+top()+'<div class="mapctl">'+bt(six)+'</div><div class="rightctl" style="right:612px">'+bt(['layers','moon'])+'</div><section class="screen"><header class="screen-head"><h2>Route</h2></header><button class="btn-primary">'+I('plus')+'Créer une route</button>'+tabs(NAV,0)+'</section>'+(AFTER?'':direct)+'<aside class="drawer"><header class="drawer-head"><h2>Calques</h2>'+close+'</header><h3>Fond de carte</h3><div class="seg"><button aria-pressed="true">Carte aéro</button><button>Plan IGN</button><button>Photos</button><button>Aucun</button></div><h3>Afficher</h3><div class="tgls"><button class="tgl">Relief ombré</button><button class="tgl">Radar pluie</button></div></aside>',' split'),
+ direct:()=>wrap(art+top()+'<div class="mapctl'+(AFTER?' up':'')+'">'+bt(AFTER?four:six)+'</div>'+right(['layers','moon'])+direct),
+ gps:()=>wrap(art+top(AFTER?'<span id="chip"></span>':chip('gps-lost','GPS PERDU'))+'<div class="mapctl">'+bt(six)+'</div>'+right(['layers','moon'])+'<button class="banner alert bn" id="bn">'+I('triangle-alert')+'Signal GPS perdu'+(AFTER?'<span class="x">'+I('x')+'</span>':'')+'</button>','',true),
+ fin:()=>'<div class="stage"><section class="screen"><header class="screen-head"><button class="has-icon icon-only" aria-label="Retour">'+I('arrow-left')+'</button><h2>Finitions</h2></header><div class="demo"><h3>Bouton désactivé</h3>'+(AFTER?'<button class="has-icon off" disabled>'+I('play')+'Démarrer</button><span class="muted">Choisis une durée.</span>':'<button class="has-icon btn-primary" disabled>'+I('play')+'Démarrer</button>')+'<h3>Bouton Fermer</h3><div>'+close+'</div><h3>Petits textes du Log</h3><div class="mini"><span>Branche</span><span>Vent</span><span>Carburant restant</span></div><h3>Barre du bas de Docs</h3><p class="muted">'+(AFTER?'Un seul onglet : la barre disparaît.':'Un seul onglet, inutile :')+'</p></div>'+(AFTER?'':tabs([['file-text','Documents']],0))+'</section></div>',
+};
+if(S){
+  document.body.className=(AFTER?'after':'before')+(PAY?' paysage':'');
+  document.body.insertAdjacentHTML('beforeend','<div class="app">'+toolbar()+SC[S]()+'</div>');
+  const sh=document.querySelector('.sheet');if(sh&&AFTER){const set=()=>document.body.style.setProperty('--sheet',sh.offsetHeight+'px');set();new ResizeObserver(set).observe(sh)}
+  if(S==='gps'&&AFTER)document.getElementById('bn').onclick=e=>{e.currentTarget.remove();document.getElementById('chip').outerHTML=chip('gps-lost lost-only','GPS PERDU')};
+}else{
+  document.body.className='index';
+  const fig=([s,v,w,h,k,c])=>'<figure><figcaption>'+c+'</figcaption><div class="frame" style="width:'+w*k+'px;height:'+h*k+'px"><iframe title="'+c+'" src="design-panneaux.html?s='+s+'&v='+v+'" style="width:'+w+'px;height:'+h+'px;transform:scale('+k+')"></iframe></div></figure>';
+  const row=(t,l,f)=>'<section><h2>'+t+'</h2><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+f.map(fig).join('')+'</div></section>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Paysage, panneaux et finitions : avant / après</h1><p>Maquette à valider. La carte est un schéma et les valeurs sont des exemples.</p>'
+  +row('1. Téléphone en paysage',['Les instruments passent en colonne à droite : la carte récupère la hauteur.','Les 8 boutons de carte sont tous visibles, 4 de chaque côté.','Docs, Données et Réglages passent dans « Plus ».'],[['paysage','before',844,390,.75,'Avant'],['paysage','after',844,390,.75,'Après']])
+  +row('2. Un seul panneau à la fois (ordinateur)',['« Calques » s\'ouvre à la place de Route, et Route revient quand tu fermes.','Ouvrir « Calques » ferme « Direct vers », et inversement.'],[['panneaux','before',1150,690,.55,'Avant'],['panneaux','after',1150,690,.55,'Après']])
+  +row('3. « Direct vers » sur téléphone',['Les boutons remontent au-dessus du panneau. Tracer et Profil se cachent tant qu\'il est ouvert.'],[['direct','before',390,844,.8,'Avant'],['direct','after',390,844,.8,'Après']])
+  +row('4. Alerte GPS, une seule fois',['La bannière rouge reste affichée jusqu\'à ce que tu la touches.','Ensuite, elle se réduit en étiquette rouge, qui reste tant que le GPS est perdu. Essaie : touche la bannière de droite.'],[['gps','before',390,844,.8,'Avant'],['gps','after',390,844,.8,'Après (touche la bannière)']])
+  +row('5. Finitions',['Libellés des instruments sur une ligne (visible sur les écrans ci-dessus) ; le QNH passe sous l\'altitude.','Un bouton désactivé est gris, en pointillés, avec la raison à côté.','Bouton Fermer de 48 px, textes d\'au moins 12 px, pas de barre à un seul onglet.'],[['fin','before',390,700,.8,'Avant'],['fin','after',390,700,.8,'Après']]));
+}
+})();</script></body></html>
