@@ -7,3 +7,6 @@ build/
 
 # Données aéronautiques téléchargées (openAIP : CC BY-NC 4.0, NON redistribuables avec le dépôt)
 data/
+
+# Extrait openAIP de la maquette (non redistribuable avec le dépôt)
+apps/app/design-carte-data.json
