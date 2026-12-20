@@ -64,6 +64,16 @@ export function swapPoints(r: RouteRecord, i: number, j: number, now: number): R
   return touch(r, { points: pts, ...structural }, now);
 }
 
+/** Sort un point de la liste et le remet à une autre place (poignée à glisser) : les autres gardent leur ordre. */
+export function reorderPoint(r: RouteRecord, from: number, to: number, now: number): RouteRecord {
+  const n = r.points.length;
+  if (from < 0 || to < 0 || from >= n || to >= n || from === to) return r;
+  const pts = [...r.points];
+  const [moved] = pts.splice(from, 1);
+  pts.splice(to, 0, moved as RoutePoint);
+  return touch(r, { points: pts, ...structural }, now);
+}
+
 export function reverseRoute(r: RouteRecord, now: number): RouteRecord {
   return touch(r, { points: [...r.points].reverse(), ...structural }, now);
 }

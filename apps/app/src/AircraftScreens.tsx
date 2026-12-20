@@ -6,6 +6,7 @@ import { TextField } from "./ui/TextField";
 import { TrashButton } from "./ui/TrashButton";
 import { StatusBanner, LevelMark } from "./ui/StatusBanner";
 import { ResultTable } from "./ui/ResultTable";
+import { InfoTip } from "./ui/InfoTip";
 import { UnitField } from "./ui/UnitField";
 import { fillLevel, levelOf, minMargin, niceAxis, placeLabels, worst, type Level } from "./balanceView";
 import {
@@ -223,7 +224,7 @@ export function AircraftEditor(p: {
       </div>
       <div className="ac-progress" role="group" aria-label={T("ac.progress")}>
         <span className="ac-segs">{order.map((k) => <button key={k} type="button" className={ok[k] ? "seg done" : "seg"} title={titles[k]} aria-label={`${titles[k]} : ${ok[k] ? T("ac.secOk") : T("ac.secTodo")}`} onClick={() => goto(k)} />)}</span>
-        <span className={todo.length === 0 ? "muted small" : "small"}>{todo.length === 0 ? T("ac.ready") : `${T("ac.progress")} : ${order.length - todo.length} / ${order.length}`}</span>
+        {todo.length > 0 && <span className="small">{T("ac.progress")} : {order.length - todo.length} / {order.length}</span>}
       </div>
       <p className="muted small">{T("ac.warning")}</p>
 
@@ -405,7 +406,6 @@ export function AircraftTab(p: AircraftTabProps) {
         })}
       </div>
       <div className="choices"><Button role="primary" icon="plus" onClick={create}>{T("ac.new")}</Button></div>
-      {a && validateAircraft(a).length === 0 && <p className="muted small">{T("ac.ready")}</p>}
       <p className="muted small">{T("ac.warning")}</p>
     </div>
   );
@@ -594,8 +594,35 @@ export function FuelTab(p: FuelProps) {
         <>
           <div className="ac-chosen"><Icon name="circle-check" size={20} />{a.registration ? <><b>{a.registration}</b><span>{a.name}</span></> : <b>{a.name}</b>}</div>
           <div className="fp-cols">
+            <div className="fp-out">
+              {f.trip === null && <p className="fp-note"><Icon name="info" size={16} />{T(a.fuelFlowLph === null ? "fuel.noFlow" : "fuel.noTrip")}</p>}
+              {level && (
+                <StatusBanner level={level} title={bannerTitle}>
+                  <div className="fp-kpis">
+                    <div><span>{surplusLabel}</span><b>{f.surplus === null ? "—" : fv.fmt(Math.abs(f.surplus))}</b><small>{level === "bad" ? T("fuel.toAdd") : level === "caution" ? `${T("fuel.underThreshold")} ${fv.fmt(p.plan.lowMarginLiters)}` : T("fuel.aboveNeeded")}</small></div>
+                    <div><span>{T("fuel.enduranceUsable")}</span><b>{fv.enduranceUsable}</b><small>{T("fuel.usableHint")}</small></div>
+                  </div>
+                </StatusBanner>
+              )}
+              {f.tripBasis !== null && f.tripBasis !== "wind" && <p className="fp-note"><Icon name="diamond-alert" size={16} />{T("fuel.basisNoWind")}</p>}
+              {f.overCapacity && <p className="error" role="alert">{T("fuel.overCapacity")}</p>}
+              {level && (
+                <section className="fp-sec">
+                  <h3>{T("fuel.split")}</h3>
+                  <FuelBar f={f} fv={fv} T={T} />
+                </section>
+              )}
+            </div>
+
             <div className="fp-in">
-              <details className="fp-fold" open>
+              {fuelStation && (
+                <section className="fp-sec">
+                  <h3>{T("fuel.onboardTitle")}</h3>
+                  <UnitField layout="stack" label={T("fuel.onboardField")} unit={u} decimals={dec} value={fromSI("fuel", p.prefs, f.onboard)} limit={fromSI("fuel", p.prefs, f.capacity)} onCommit={(v) => p.onLoads({ ...p.loads, [fuelStation.id]: v === null ? 0 : Math.max(0, toSI("fuel", p.prefs, v)) })} />
+                </section>
+              )}
+              <InfoTip label={`${T("fuel.reserve")} : ${p.plan.reserveMinutes} min`} more={T("ui.more")}><p>{T("fuel.defaultsNote")}</p><p>{T("fuel.note")}</p></InfoTip>
+              <details className="fp-fold">
                 <summary>{T("fuel.settings")}<Icon name="chevron-down" size={24} /></summary>
                 <div className="fp-fold-in">
                   <div className="fp-grid">
@@ -609,37 +636,11 @@ export function FuelTab(p: FuelProps) {
                     <UnitField layout="stack" label={T("fuel.reserve")} unit="min" decimals={0} value={p.plan.reserveMinutes} onCommit={(v) => setPlan({ reserveMinutes: v === null ? 0 : Math.max(0, v) })} />
                     <UnitField layout="stack" label={T("fuel.lowMargin")} unit={u} decimals={dec} value={fromSI("fuel", p.prefs, p.plan.lowMarginLiters)} onCommit={(v) => litres(v, "lowMarginLiters")} />
                   </div>
-                  <p className="fp-note"><Icon name="info" size={16} />{T("fuel.defaultsNote")}</p>
                 </div>
               </details>
-              {fuelStation && (
-                <section className="fp-sec">
-                  <h3>{T("fuel.onboardTitle")}</h3>
-                  <UnitField layout="stack" label={T("fuel.onboardField")} unit={u} decimals={dec} value={fromSI("fuel", p.prefs, f.onboard)} limit={fromSI("fuel", p.prefs, f.capacity)} onCommit={(v) => p.onLoads({ ...p.loads, [fuelStation.id]: v === null ? 0 : Math.max(0, toSI("fuel", p.prefs, v)) })} />
-                  <p className="fp-basis">{T("fuel.sync")}{f.tripBasis !== null && <> · {T(f.tripBasis === "wind" ? "fuel.basisWind" : "fuel.basisNoWind")}</>}</p>
-                </section>
-              )}
-            </div>
-
-            <div className="fp-out">
-              {f.trip === null && <p className="fp-note"><Icon name="info" size={16} />{T(a.fuelFlowLph === null ? "fuel.noFlow" : "fuel.noTrip")}</p>}
-              {level && (
-                <StatusBanner level={level} title={bannerTitle}>
-                  <div className="fp-kpis">
-                    <div><span>{surplusLabel}</span><b>{f.surplus === null ? "—" : fv.fmt(Math.abs(f.surplus))}</b><small>{level === "bad" ? T("fuel.toAdd") : level === "caution" ? `${T("fuel.underThreshold")} ${fv.fmt(p.plan.lowMarginLiters)}` : T("fuel.aboveNeeded")}</small></div>
-                    <div><span>{T("fuel.enduranceUsable")}</span><b>{fv.enduranceUsable}</b><small>{T("fuel.usableHint")}</small></div>
-                  </div>
-                </StatusBanner>
-              )}
-              {f.overCapacity && <p className="error" role="alert">{T("fuel.overCapacity")}</p>}
-              {level && (
-                <section className="fp-sec">
-                  <h3>{T("fuel.split")}</h3>
-                  <FuelBar f={f} fv={fv} T={T} />
-                </section>
-              )}
-              <section className="fp-sec">
-                <h3>{T("fuel.detail")}</h3>
+              <details className="fp-fold">
+                <summary>{T("fuel.showCalc")}<Icon name="chevron-down" size={24} /></summary>
+                <div className="fp-fold-in">
                 <div className="fp-grp">{T("fuel.calc")}</div>
                 <table className="fp-table">
                   <tbody>
@@ -661,10 +662,10 @@ export function FuelTab(p: FuelProps) {
                     <tr><td>{T("fuel.enduranceUsable")}</td><td className="v">{fv.enduranceUsable}</td><td className="u">h:mm</td></tr>
                   </tbody>
                 </table>
-              </section>
+                </div>
+              </details>
             </div>
           </div>
-          <p className="fp-note"><Icon name="info" size={16} />{T("fuel.note")}</p>
         </>
       )}
     </div>

@@ -2,6 +2,9 @@ import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from
 import { Button } from "./ui/Button";
 import { formatQuantity, fromSI, toSI, unitLabel, type Airspace, type NavLog, type RouteHit, type RouteSegment, type UnitPrefs } from "@lim/core";
 import { Icon } from "./ui/Icon";
+import { Answer } from "./ui/Answer";
+import { InfoTip } from "./ui/InfoTip";
+import { Source } from "./ui/Source";
 import { t, type Key, type Lang } from "./i18n";
 import { periodStatus, sortAirspacesTopDown } from "./aeroGeo";
 import { isGroundRelative, limitToMeters, niceStep, positionAlong, profileTop, routeProfilePoints } from "./spacesProfile";
@@ -121,10 +124,15 @@ function Profile(p: { hits: RouteHit[]; route: RouteRecord; prefs: UnitPrefs; T:
   );
 }
 
-function Card(p: { hit: RouteHit; prefs: UnitPrefs; nowMs: number; minutes: number | null; T: (k: Key) => string }) {
+function Card(p: { showStatus: boolean; hit: RouteHit; prefs: UnitPrefs; nowMs: number; minutes: number | null; T: (k: Key) => string }) {
   const { hit: h, prefs, T } = p;
   const a: Airspace = h.airspace;
-  const dist = (m: number) => `${formatQuantity("distance", prefs, m)}`;
+  /** Distances arrondies à l'unité, sauf quand l'entrée et la sortie tomberaient sur le même nombre. */
+  const span = (sg: RouteSegment) => {
+    const a1 = fromSI("distance", prefs, sg.entry), b1 = fromSI("distance", prefs, sg.exit);
+    const dec = Math.round(a1) === Math.round(b1) ? 1 : 0;
+    return `${T("sp.from")} ${a1.toFixed(dec)} ${T("sp.to")} ${b1.toFixed(dec)} ${du}`;
+  };
   const du = unitLabel("distance", prefs);
   const st = periodStatus(a, p.nowMs);
   const f0 = a.frequencies[0];
@@ -133,18 +141,17 @@ function Card(p: { hit: RouteHit; prefs: UnitPrefs; nowMs: number; minutes: numb
     <div className={`sp-card ${status}`}>
       <div className="sp-ct">
         <b>{a.name}</b>
-        <span className={`sp-st ${status}`}><Icon name={ICON[status]} size={16} />{T(STATUS_KEY[status])}</span>
+        <span className="sp-big">{a.lower.label} → {a.upper.label}</span>
       </div>
-      <div className="sp-cd">{a.typeLabel}{a.icaoClass ? ` · ${T("sp.class")} ${a.icaoClass}` : ""}{st === null ? "" : ` · ${T(st === "upcoming" ? "navasp.upcoming" : st === "ended" ? "navasp.ended" : "navasp.current")}`}</div>
-      <dl className="sp-lim">
-        <dt>{T("sp.ceiling")}</dt><dd>{a.upper.label}</dd>
-        <dt>{T("sp.floor")}</dt><dd>{a.lower.label}</dd>
-      </dl>
-      {h.segments.map((sg: RouteSegment, i: number) => (
-        <div className="sp-cf" key={i}><span>{T("sp.entry")}</span> {dist(sg.entry)} <span>· {T("sp.exit")}</span> {dist(sg.exit)} {du}{h.segments.length > 1 && <span> · {T(STATUS_KEY[sg.vertical as Status])}</span>}</div>
-      ))}
-      {p.minutes !== null && <div className="sp-cf"><span>{T("sp.inside.time")}</span> ≈ {p.minutes} min</div>}
-      {f0 && <div className="sp-cf"><span>{T("sp.freq")}</span> {f0.mhz} {f0.name}</div>}
+      <div className="sp-cd">
+        {a.typeLabel}{a.icaoClass ? ` · ${T("sp.class")} ${a.icaoClass}` : ""}{st === null ? "" : ` · ${T(st === "upcoming" ? "navasp.upcoming" : st === "ended" ? "navasp.ended" : "navasp.current")}`}
+        {p.showStatus && <span className={`sp-st ${status}`}><Icon name={ICON[status]} size={16} />{T(STATUS_KEY[status])}</span>}
+      </div>
+      <div className="sp-cf">
+        {h.segments.map((sg: RouteSegment, i: number) => <span key={i}>{i > 0 && " · "}{span(sg)}{p.showStatus && h.segments.length > 1 && ` (${T(STATUS_KEY[sg.vertical as Status]).toLowerCase()})`}</span>)}
+        {p.minutes !== null && <span> · ≈ {p.minutes} min</span>}
+      </div>
+      {f0 && <div className="sp-cf"><span>{T("sp.freq")}</span> <b className="mono">{f0.mhz}</b> {f0.name}</div>}
       {(a.byNotam || a.onRequest) && <div className="sp-cf warn">{T("navasp.activation")}</div>}
     </div>
   );
@@ -165,6 +172,8 @@ export function SpacesTab(p: {
   onCursor: (d: number | null) => void;
   /** Position de l'avion projetée sur la route (m), ou null. */
   aircraftM: number | null;
+  /** Ouvre la liste des points pour saisir les altitudes manquantes. */
+  onFillAltitudes: () => void;
 }): ReactNode {
   const T = (k: Key) => t(p.lang, k);
   const { route, hits } = p;
@@ -173,7 +182,8 @@ export function SpacesTab(p: {
   const [showOutside, setShowOutside] = useState(false);
   if (!route || route.points.length < 2) return <div className="sp-page"><p className="muted">{T("navlog.needPoints")}</p></div>;
   if (!p.hasAero) return <div className="sp-page"><p className="muted">{T("navasp.needData")}</p></div>;
-  const withAlt = route.points.some((x) => x.altitude !== null);
+  /** Une altitude manque : les calculs reprennent celle du point voisin, donc aucune conclusion rassurante n'est permise. */
+  const altMissing = route.points.some((x) => x.altitude === null);
   const sorted = sortAirspacesTopDown(hits.map((h) => ({ ...h, lower: h.airspace.lower, upper: h.airspace.upper })));
   const rel = sorted.filter((h) => h.vertical !== "outside") as unknown as RouteHit[];
   const out = sorted.filter((h) => h.vertical === "outside") as unknown as RouteHit[];
@@ -196,19 +206,27 @@ export function SpacesTab(p: {
         ))}
       </div>
     </>
-  ) : <span className="sp-hint">{T("sp.hint")}</span>;
+  ) : null;
   const exported = p.exportedAtMs !== null ? new Date(p.exportedAtMs).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB") : null;
+  const nIn = count("inside"), nUnk = count("unknown");
+  const fill = altMissing ? <Button role="primary" icon="pencil" onClick={p.onFillAltitudes}>{T("sp.fillAlt")}</Button> : undefined;
+  const n = (k: Key, v: number) => T(k).replace("{n}", String(v));
+  const why = altMissing ? T("sp.altMissing") : T("sp.groundUnknown");
+  const answer = nIn > 0
+    ? <Answer level="bad" title={nIn === 1 ? T("sp.insideOne") : n("sp.insideN", nIn)} action={fill}>{nUnk > 0 ? `${n("sp.plusCheck", nUnk)} ${why}` : altMissing ? why : undefined}</Answer>
+    : nUnk > 0
+      ? <Answer level="caution" title={nUnk === 1 ? T("sp.toCheckOne") : n("sp.toCheckN", nUnk)} action={fill}>{why}</Answer>
+      : altMissing
+        ? <Answer level="caution" title={T("sp.altIncomplete")} action={fill}>{why}</Answer>
+        : <Answer level="ok" title={T("sp.clear")}>{n("sp.clearSub", hits.length)}</Answer>;
+  const mixed = nIn > 0 && nUnk > 0;
   return (
     <div className="sp-page">
       {hits.length === 0 ? (
         <p className="muted">{T("navasp.none")}</p>
       ) : (
         <>
-          <div className="sp-sum">
-            <span className="sp-chip inside"><Icon name="triangle-alert" size={16} />{count("inside")} {T("sp.chipInside")}</span>
-            <span className="sp-chip unknown"><Icon name="diamond-alert" size={16} />{count("unknown")} {T("sp.chipUnknown")}</span>
-            <span className="sp-chip outside"><Icon name="circle-check" size={16} />{count("outside")} {T("sp.chipOutside")}</span>
-          </div>
+          {answer}
           <section className="sp-sec">
             <h3>{T("sp.profile")}</h3>
             <div className="sp-zoom" role="group" aria-label={T("sp.zoom")}>
@@ -223,30 +241,28 @@ export function SpacesTab(p: {
               {(zx > 1 || zy > 1) && <Button size="touch" icon="rotate-ccw" onClick={() => { setZx(1); setZy(1); }}>{T("sp.zoomReset")}</Button>}
             </div>
             <div className="sp-profile"><Profile hits={hits} route={route} prefs={p.prefs} T={T} zx={zx} zy={zy} cursorM={p.cursorM} aircraftM={p.aircraftM} onCursor={p.onCursor} showOutside={showOutside} /></div>
-            {!showOutside && !hits.some((h) => h.vertical !== "outside") && <p className="sp-note strong"><Icon name="circle-check" size={16} />{T("sp.noneAtAlt")}</p>}
             <label className="sp-toggle"><input type="checkbox" checked={showOutside} onChange={(e) => setShowOutside(e.target.checked)} />{T("sp.showOutside")}</label>
-            <div className="sp-readout" aria-live="polite">{readout}</div>
-            <div className="sp-legend">
-              <span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" className="sp-route" /></svg>{T("sp.legendRoute")}</span>
-              <span className="inside"><Icon name="triangle-alert" size={16} />{T("sp.legendInside")}</span>
-              <span className="unknown"><Icon name="diamond-alert" size={16} />{T("sp.legendUnknown")}</span>
-              <span className="outside"><Icon name="circle-check" size={16} />{T("sp.legendOutside")}</span>
-            </div>
-            {!withAlt && <p className="sp-note"><Icon name="info" size={16} />{T("sp.noAlt")}</p>}
-            <p className="sp-note"><Icon name="info" size={16} />{T("sp.note")}</p>
-            <p className="sp-note"><Icon name="info" size={16} />{T("sp.layersNote")}</p>
+            {readout ? <div className="sp-readout" aria-live="polite">{readout}</div> : (
+              <div className="sp-readout sp-legend">
+                <span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" className="sp-route" /></svg>{T("sp.legendRoute")}</span>
+                <span className="inside"><Icon name="triangle-alert" size={16} />{T("sp.legendInside")}</span>
+                <span className="unknown"><Icon name="diamond-alert" size={16} />{T("sp.legendUnknown")}</span>
+                <span className="outside"><Icon name="circle-check" size={16} />{T("sp.legendOutside")}</span>
+              </div>
+            )}
+            <InfoTip label={T("sp.method")} more={T("ui.more")}><p>{T("sp.note")}</p><p>{T("sp.layersNote")}</p></InfoTip>
           </section>
           <section className="sp-sec">
-            <h3>{T("sp.topDown")}</h3>
-            <div className="sp-list">{rel.map((h) => <Card key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
+            {rel.length > 0 && <h3>{T("sp.topDown")}</h3>}
+            <div className="sp-list">{rel.map((h) => <Card showStatus={mixed} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
             {out.length > 0 && (
               <details className="sp-fold">
                 <summary>{out.length} {T("navasp.outsideGroup")}</summary>
-                <div className="sp-list">{out.map((h) => <Card key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
+                <div className="sp-list">{out.map((h) => <Card showStatus={false} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
               </details>
             )}
           </section>
-          <p className="sp-note"><Icon name="info" size={16} />{T("sp.source")}{exported ? ` — ${T("sp.export")} ${exported}` : ""}. {T("sp.verify")}</p>
+          <Source text={`${T("sp.source")}${exported ? `, ${T("sp.export")} ${exported}` : ""}. ${T("src.official")}`} links={["SIA"]} or={T("ui.or")} />
         </>
       )}
     </div>

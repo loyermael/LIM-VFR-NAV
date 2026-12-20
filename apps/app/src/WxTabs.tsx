@@ -1,12 +1,15 @@
 import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Button";
-import { useMemo, useState } from "react";
+import { Answer } from "./ui/Answer";
+import { InfoTip } from "./ui/InfoTip";
+import { Source } from "./ui/Source";
+import { useMemo, useState, type ReactNode } from "react";
 import { ageMinutes, distance, formatQuantity, latestMetarByStation, latestTafByStation, METAR_STALE_MINUTES, nmToMeters, nauticalMiles, sigmetsAlongRoute, stationsNearRoute, tafPeriodsAt, tafStatus, unitLabel, type Conditions, type LatLon, type Metar, type Taf, type TafPeriod, type UnitPrefs, type Sigmet } from "@lim/core";
 import { t, type Key, type Lang } from "./i18n";
 import type { RouteRecord } from "./routeEdit";
 import type { MetarSet, SigmetSet, TafSet } from "./wxData";
 import {
-  ageText, cloudsText, ceilingText, hazardLabel, levelsText, temperatureText, utcDateTime, utcRange, utcTime, visibilityText, windText,
+  ageText, cloudsText, ceilingText, hazardLabel, levelsText, temperatureText, utcDateTime, utcRange, utcTime, visibilityText, windText, stationName, worstCategory, type CategoryEntry,
 } from "./wxFormat";
 
 /** Données au-delà de cet âge : l'ensemble est à actualiser (les messages eux-mêmes se périment plus vite). JUGÉ. */
@@ -56,9 +59,7 @@ export function WxSource(p: WxCommon) {
         </>
       ) : (
         <div className="wx-fresh">
-          <span className={age !== null && age > DATASET_STALE_MIN ? "error" : "muted small"}>
-            {T("wxd.fetched")} {age === null ? "" : ageText(age)}{age !== null && age > DATASET_STALE_MIN ? ` — ${T("wxd.stale")}` : ""}
-          </span>
+          <span className={age !== null && age > DATASET_STALE_MIN ? "wx-old" : undefined}>{T("wxd.fetched")} {age === null ? "—" : ageText(age)}</span>
           <Button icon="refresh-cw" disabled={p.refreshing} aria-busy={p.refreshing} onClick={p.onRefresh}>{p.refreshing ? T("dp.checking") : T("wxd.refresh")}</Button>
         </div>
       )}
@@ -74,6 +75,30 @@ export function WxSource(p: WxCommon) {
     </div>
   );
 }
+
+/** Pire condition des messages près de la route, en gros. Jamais de vert si un message est périmé ou sans catégorie. */
+function WorstAnswer({ entries, count, p }: { entries: CategoryEntry[]; count: string; p: WxCommon }) {
+  const T = (k: Key) => t(p.lang, k);
+  const w = worstCategory(entries);
+  if (!w) return null;
+  const extra = [count, w.stale > 0 ? T("wxm.nOld").replace("{n}", String(w.stale)) : "", w.unknown > 0 ? T("wxm.nUnknown").replace("{n}", String(w.unknown)) : ""].filter(Boolean).join(", ");
+  return (
+    <Answer level={w.ok ? "ok" : w.category === "IFR" || w.category === "LIFR" ? "bad" : "caution"} title={w.ok ? T("wxm.allVfr") : `${T("wxm.worst")} ${w.category}`}>
+      {w.ok ? "" : `${w.station} · `}{extra}
+    </Answer>
+  );
+}
+
+/** Station sur une ligne (code, nom, état), à toucher pour ouvrir le détail. */
+function StationRow(p: { code: string; name: string; marks: ReactNode; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="wxrow" open={p.open}>
+      <summary><b className="mono">{p.code}</b><span className="wxrow-n">{stationName(p.name)}</span><span className="wxrow-m">{p.marks}</span></summary>
+      <div className="wxrow-in">{p.children}</div>
+    </details>
+  );
+}
+const Age = ({ min }: { min: number }) => <span className={min > METAR_STALE_MINUTES ? "wx-old" : "muted small"}>{ageText(min)}</span>;
 
 /** Stations à afficher : recherche, sinon près de la route, sinon près de la position GPS, sinon les premières. */
 function useStations<S extends { station: string; name: string; lat: number; lon: number }>(
@@ -119,19 +144,14 @@ function WxObs({ tag, when, cat, stale, staleText, c, p }: { tag: string; when: 
   );
 }
 
-function MetarCard({ m, p }: { m: Metar; p: WxCommon }) {
+function MetarCard({ m, p, dist, open }: { m: Metar; p: WxCommon; dist: number | null; open: boolean }) {
   const T = (k: Key) => t(p.lang, k);
   const c = m.conditions;
   const age = ageMinutes(m.observedAt, p.nowMs);
   return (
-    <div className="wx-card">
-      <div className="wx-head">
-        <b>{m.station}</b> <span className="muted small">{m.name}</span>
-        <Category c={c.category} />
-      </div>
-      <div className={age > METAR_STALE_MINUTES ? "error" : "muted small"}>
-        {m.special ? "SPECI · " : ""}{utcDateTime(m.observedAt)} · {T("wxm.age")} {ageText(age)}
-        {age > METAR_STALE_MINUTES ? ` — ${T("wxm.old")}` : ""}
+    <StationRow code={m.station} name={m.name} open={open} marks={<><Age min={age} /><Category c={c.category} /></>}>
+      <div className="muted small">
+        {m.special ? "SPECI · " : ""}{utcDateTime(m.observedAt)}{dist !== null ? ` · ${formatQuantity("distance", p.prefs, dist)} ${unitLabel("distance", p.prefs)}` : ""}
       </div>
       <dl className="wx-dl">
         <div><dt>{T("wxm.wind")}</dt><dd>{windText(c, p.prefs)}</dd></div>
@@ -142,7 +162,7 @@ function MetarCard({ m, p }: { m: Metar; p: WxCommon }) {
         <div><dt>QNH</dt><dd>{m.qnh === null ? "—" : `${formatQuantity("pressure", p.prefs, m.qnh)} ${unitLabel("pressure", p.prefs)}`}</dd></div>
       </dl>
       <details className="rawbox"><summary>{t(p.lang, "wx.raw")}</summary><pre className="wx-raw">{m.raw}</pre></details>
-    </div>
+    </StationRow>
   );
 }
 
@@ -157,19 +177,18 @@ export function MetarTab(p: WxCommon) {
   const { list, title } = useStations(latest, p, q);
   return (
     <div className="navscreen">
+      {title === "wxm.nearRoute" && (
+        <WorstAnswer p={p} count={`${list.length} METAR ${T("wxm.nearRoute").toLowerCase()}`} entries={list.map(({ s }) => ({ station: s.station, category: s.conditions.category, stale: ageMinutes(s.observedAt, p.nowMs) > METAR_STALE_MINUTES }))} />
+      )}
       <WxSource {...p} />
       {p.metars && (
         <>
           <SearchBox p={p} value={q} onChange={setQ} />
           <h3>{T(title)}</h3>
           {list.length === 0 && <p className="muted small">{T("wxm.none")}</p>}
-          {list.map(({ s, dist }) => (
-            <div key={s.station}>
-              {dist !== null && <div className="muted small mono">{formatQuantity("distance", p.prefs, dist)} {unitLabel("distance", p.prefs)}</div>}
-              <MetarCard m={s} p={p} />
-            </div>
-          ))}
-          <p className="muted small">{T("wxm.categoryNote")}</p>
+          <div className="wxrows">{list.map(({ s, dist }) => <MetarCard key={s.station} m={s} p={p} dist={dist} open={list.length === 1} />)}</div>
+          <InfoTip label={T("wxm.catHelp")} more={T("ui.more")}>{T("wxm.categoryNote")}</InfoTip>
+          <Source text={T("src.briefing")} links={["Aeroweb", "SOFIA"]} or={T("ui.or")} />
         </>
       )}
     </div>
@@ -181,16 +200,12 @@ const periodLine = (per: TafPeriod, p: WxCommon) => {
   return `${windText(c, p.prefs)} · ${visibilityText(c.visibility)} · ${cloudsText(c.clouds)}${c.weather ? ` · ${c.weather}` : ""}`;
 };
 
-function TafCard({ taf, p }: { taf: Taf; p: WxCommon }) {
+function TafCard({ taf, p, open }: { taf: Taf; p: WxCommon; open: boolean }) {
   const T = (k: Key) => t(p.lang, k);
   const status = tafStatus(taf, p.nowMs);
   const now = tafPeriodsAt(taf, p.window.startMs);
   return (
-    <div className="wx-card">
-      <div className="wx-head">
-        <b>{taf.station}</b> <span className="muted small">{taf.name}</span>
-        {now.base && <Category c={now.base.conditions.category} />}
-      </div>
+    <StationRow code={taf.station} name={taf.name} open={open} marks={<>{status !== "valid" && <span className="wx-old">{T(status === "expired" ? "wxt.expired" : "wxt.future")}</span>}{now.base && <Category c={now.base.conditions.category} />}</>}>
       <div className={status === "expired" ? "error" : "muted small"}>
         {utcDateTime(taf.validFrom)} → {utcDateTime(taf.validTo)} · {T(status === "valid" ? "wxt.valid" : status === "expired" ? "wxt.expired" : "wxt.future")}
       </div>
@@ -210,7 +225,7 @@ function TafCard({ taf, p }: { taf: Taf; p: WxCommon }) {
       </table>
       <p className="muted small">{T("wxt.nowNote")}</p>
       <details className="rawbox"><summary>{t(p.lang, "wx.raw")}</summary><pre className="wx-raw">{taf.raw}</pre></details>
-    </div>
+    </StationRow>
   );
 }
 
@@ -227,7 +242,8 @@ export function TafTab(p: WxCommon) {
           <SearchBox p={p} value={q} onChange={setQ} />
           <h3>{T(title)}</h3>
           {list.length === 0 && <p className="muted small">{T("wxm.none")}</p>}
-          {list.map(({ s }) => <TafCard key={s.station} taf={s} p={p} />)}
+          <div className="wxrows">{list.map(({ s }) => <TafCard key={s.station} taf={s} p={p} open={list.length === 1} />)}</div>
+          <Source text={T("src.briefing")} links={["Aeroweb", "SOFIA"]} or={T("ui.or")} />
         </>
       )}
     </div>
@@ -284,7 +300,7 @@ export function SigmetTab(p: WxCommon) {
               <button onClick={() => setAll(!all)}>{all ? T("wxs.onlyNear") : `${T("wxs.showAll")} (${active.length})`}</button>
             </div>
           )}
-          <p className="muted small">{T("wxs.note")}</p>
+          <Source text={T("wxs.src")} links={["Aeroweb", "SOFIA"]} or={T("ui.or")} />
         </>
       )}
     </div>
@@ -304,6 +320,18 @@ export function BriefingTab(p: WxCommon) {
     () => (route && route.points.length >= 2 && p.sigmets ? sigmetsAlongRoute(route, p.sigmets.items, p.window.startMs, p.window.endMs) : []),
     [route, p.sigmets, p.window],
   );
+  /** METAR et TAF à l'heure du départ (période de base et évolutions temporaires) des stations près de la route. */
+  const entries: CategoryEntry[] = stations.flatMap((n) => {
+    const m = n.station;
+    const taf = tafBy.get(m.station);
+    const at = taf ? tafPeriodsAt(taf, p.window.startMs) : null;
+    return [
+      { station: m.station, category: m.conditions.category, stale: ageMinutes(m.observedAt, p.nowMs) > METAR_STALE_MINUTES },
+      ...(at?.base ? [{ station: `${m.station} (TAF)`, category: at.base.conditions.category, stale: false }] : []),
+      // Une évolution temporaire sans catégorie (vent seul, par exemple) n'apprend rien : on ne la compte pas.
+      ...(at?.overlays ?? []).filter((x) => x.conditions.category !== null).map((x) => ({ station: `${m.station} (TAF ${x.change})`, category: x.conditions.category, stale: false })),
+    ];
+  });
   const noRoute = !route || route.points.length === 0;
   const hasData = p.metars !== null || p.tafs !== null || p.sigmets !== null;
   return (
@@ -315,6 +343,7 @@ export function BriefingTab(p: WxCommon) {
           <Button role={hasData ? "primary" : "secondary"} icon="pencil" onClick={p.onDrawRoute}>{T("wxb.draw")}</Button>
         </div>
       )}
+      {!noRoute && <WorstAnswer p={p} entries={entries} count={`${stations.length} METAR ${T("wxm.nearRoute").toLowerCase()}`} />}
       <WxSource {...p} />
       {!noRoute && (
         <>
@@ -322,18 +351,18 @@ export function BriefingTab(p: WxCommon) {
           <h3>{T("wxb.stations")} (≤ {CORRIDOR_NM} NM)</h3>
           {!p.metars && <p className="muted small">{T("wxd.none")}</p>}
           {p.metars && stations.length === 0 && <p className="muted small">{T("wxm.none")}</p>}
+          <div className="wxrows">
           {stations.map((n) => {
             const m = n.station;
             const taf = tafBy.get(m.station);
-            const per = taf ? tafPeriodsAt(taf, p.window.startMs).base : null;
+            const at = taf ? tafPeriodsAt(taf, p.window.startMs) : null;
+            const per = at?.base ?? null;
+            const temporary = at?.overlays ?? [];
+            /** La ligne montre le pire du TAF à cette heure, évolutions temporaires comprises. */
+            const tafWorst = worstCategory([per, ...temporary].filter((x) => x !== null).map((x) => ({ station: m.station, category: x.conditions.category, stale: false })))?.category ?? null;
             return (
-              <div className="wx-card kind-meteo" key={m.station}>
-                <div className="wx-head">
-                  <Icon name="cloud" size={16} className="kind-icon" />
-                  <b>{m.station}</b> <span className="muted small">{m.name}</span>
-                  <Category c={m.conditions.category} />
-                </div>
-                <div className="muted small mono">
+              <StationRow key={m.station} code={m.station} name={m.name} open={stations.length === 1} marks={<><Age min={ageMinutes(m.observedAt, p.nowMs)} /><Category c={m.conditions.category} />{per && <><small>TAF</small><Category c={tafWorst} /></>}</>}>
+                <div className="muted small">
                   {formatQuantity("distance", p.prefs, n.along)} {unitLabel("distance", p.prefs)} {T("wxb.alongRoute")} · {formatQuantity("distance", p.prefs, n.distance)} {unitLabel("distance", p.prefs)} {T("wxb.offRoute")}
                 </div>
                 {(() => {
@@ -341,11 +370,13 @@ export function BriefingTab(p: WxCommon) {
                   return <WxObs tag="METAR" when={`${utcTime(m.observedAt)} · ${ageText(age)}`} cat={m.conditions.category} stale={age > METAR_STALE_MINUTES} staleText={T("wxm.old")} c={m.conditions} p={p} />;
                 })()}
                 {taf && per && <WxObs tag="TAF" when={utcRange(per.from, per.to)} cat={per.conditions.category} stale={tafStatus(taf, p.nowMs) === "expired"} staleText={T("wxt.expired")} c={per.conditions} p={p} />}
+                {taf && temporary.map((x, i) => <WxObs key={i} tag={`TAF ${x.change}${x.probability !== null ? ` ${x.probability} %` : ""}`} when={utcRange(x.from, x.to)} cat={x.conditions.category} c={x.conditions} p={p} />)}
                 {taf && !per && <div className="muted small">TAF : {T("wxb.noPeriod")}</div>}
                 {!taf && <div className="muted small">TAF : {T("wxb.noTaf")}</div>}
-              </div>
+              </StationRow>
             );
           })}
+          </div>
           <h3>{T("wxb.sigmets")}</h3>
           {!p.sigmets && <p className="muted small">{T("wxd.none")}</p>}
           {p.sigmets && sig.length === 0 && <p className="muted small">{T("wxb.noSigmet")}</p>}
@@ -358,7 +389,7 @@ export function BriefingTab(p: WxCommon) {
               <div className="muted small">{utcDateTime(x.sigmet.validFrom)} → {utcDateTime(x.sigmet.validTo)} · {levelsText(x.sigmet.base, x.sigmet.top)}</div>
             </div>
           ))}
-          <p className="muted small">{T("wxb.disclaimer")}</p>
+          <Source text={T("wxs.src")} links={["Aeroweb", "SOFIA"]} or={T("ui.or")} />
         </>
       )}
     </div>

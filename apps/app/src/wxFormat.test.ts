@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNIT_PREFS, feet, feetToMeters, knots, knotsToMps, type Conditions } from "@lim/core";
-import { ageText, cloudsText, hazardLabel, levelsText, temperatureText, utcDateTime, utcRange, utcTime, visibilityText, windText } from "./wxFormat";
+import { ageText, cloudsText, hazardLabel, levelsText, stationName, temperatureText, worstCategory, utcDateTime, utcRange, utcTime, visibilityText, windText } from "./wxFormat";
 
 const kt = (v: number) => knotsToMps(knots(v));
 const P = DEFAULT_UNIT_PREFS;
@@ -74,4 +74,26 @@ describe("plage horaire", () => {
     expect(utcRange(Date.parse("2026-11-10T06:00:00Z"), Date.parse("2026-11-11T04:00:00Z"))).toBe("06:00Z–04:00Z+1");
     expect(utcRange(Date.parse("2026-11-10T23:00:00Z"), Date.parse("2026-11-11T00:00:00Z"))).toBe("23:00Z–00:00Z+1");
   });
+});
+
+describe("nom de station", () => {
+  it("retire « Arpt » et les codes de région et de pays", () => {
+    expect(stationName("Aurillac Arpt, AR, FR")).toBe("Aurillac");
+    expect(stationName("Agen/La Garenne Arpt")).toBe("Agen/La Garenne");
+    expect(stationName("Antwerp Intl, VA, BE")).toBe("Antwerp Intl");
+    expect(stationName("Arpt")).toBe("Arpt");
+  });
+});
+
+describe("pire condition près de la route", () => {
+  const e = (station: string, category: "VFR" | "MVFR" | "IFR" | "LIFR" | null, stale = false) => ({ station, category, stale });
+  it("retient la plus mauvaise catégorie et sa station", () => {
+    expect(worstCategory([e("LFAA", "VFR"), e("LFBB", "IFR"), e("LFCC", "MVFR")])).toMatchObject({ station: "LFBB", category: "IFR", ok: false });
+  });
+  it("tout VFR et récent : ok ; un message ancien ou illisible : jamais ok", () => {
+    expect(worstCategory([e("LFAA", "VFR")])?.ok).toBe(true);
+    expect(worstCategory([e("LFAA", "VFR"), e("LFBB", "VFR", true)])).toMatchObject({ ok: false, stale: 1 });
+    expect(worstCategory([e("LFAA", "VFR"), e("LFBB", null)])).toMatchObject({ ok: false, unknown: 1 });
+  });
+  it("rien de lisible : pas de réponse", () => { expect(worstCategory([e("LFAA", null)])).toBeNull(); expect(worstCategory([])).toBeNull(); });
 });

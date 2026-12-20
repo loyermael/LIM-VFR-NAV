@@ -2,14 +2,16 @@ import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  airspacesAlongRoute, formatAngle, formatDuration, formatQuantity, fromSI, meters, toSI, unitLabel,
+  airspacesAlongRoute, formatAngle, formatQuantity, fromSI, meters, toSI, unitLabel,
   exportRoute, nearestAirfields, searchAirfields, type Aircraft, type Airfield, type Airspace, type LatLon, type NavLog, type NavLogLeg, type RouteFormat, type UnitPrefs,
 } from "@lim/core";
 import { periodStatus } from "./aeroGeo";
 import { ageText, filterRoutes, orderRoutes, summarizeRoute } from "./routeList";
+import { InfoTip } from "./ui/InfoTip";
+import { PointList } from "./PointList";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { LogSheet, useLogForm } from "./LogSheet";
-import { arrivalSheet, buildAutoFields, buildLogModel } from "./logModel";
+import { arrivalSheet, buildAutoFields, buildLogModel, minutesText } from "./logModel";
 import { formatFuel, type FuelSheet } from "./fuel";
 import { buildLogPdf } from "./logPdf";
 import { WIND_HORIZON_H, windKey } from "./windClient";
@@ -201,8 +203,10 @@ export function NavScreen(p: NavProps) {
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [menuId]);
   useEffect(() => {
-    if (wantRename && view === "detail" && nameRef.current) { nameRef.current.focus(); nameRef.current.select(); setWantRename(false); }
+    if (wantRename && view === "detail" && nameRef.current && document.activeElement !== nameRef.current) { nameRef.current.focus(); nameRef.current.select(); }
   });
+  const [detailMenu, setDetailMenu] = useState(false);
+  useEffect(() => { setDetailMenu(false); if (view === "list") setWantRename(false); }, [p.route?.id, view]);
   const isActiveRoute = !!route && route.id === p.activeRouteId;
   const now = () => Date.now();
   const speedUnit = unitLabel("groundSpeed", prefs);
@@ -272,7 +276,7 @@ export function NavScreen(p: NavProps) {
         <div className={`asp-item ${h.vertical}`} key={h.airspace.id}>
           <div className="asp-t">
             <b>{h.airspace.name}</b>
-            {h.vertical !== "outside" && (
+            {h.vertical !== "outside" && rel.some((x) => x.vertical !== h.vertical) && (
               <span className={h.vertical === "inside" ? "asp-st inside" : "asp-st"}>
                 <Icon name={h.vertical === "inside" ? "triangle-alert" : "diamond-alert"} size={16} />{T(h.vertical === "inside" ? "navasp.inside" : "navasp.unknown")}
               </span>
@@ -302,7 +306,7 @@ export function NavScreen(p: NavProps) {
               {out.map(card)}
             </details>
           )}
-          {p.hasAero && crossed.length > 0 && <p className="ls-note"><Icon name="info" size={16} />{T("navasp.legend")}</p>}
+          {p.hasAero && crossed.length > 0 && <InfoTip label={T("sp.method")} more={T("ui.more")}>{T("navasp.legend")}</InfoTip>}
         </div>
       </section>
     );
@@ -388,7 +392,7 @@ export function NavScreen(p: NavProps) {
                     {isActive && <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>}
                     <b>{r.name}</b>
                     <span className="muted small">
-                      {r.label ? `${r.label} · ` : ""}{km} {distUnit}{r.timeSec !== null ? ` · ${formatDuration(r.timeSec as never)}` : ""} · {ageText(r.updatedAt, Date.now(), p.lang)}
+                      {r.label ? `${r.label} · ` : ""}{km} {distUnit}{r.timeSec !== null ? ` · ${minutesText(r.timeSec)}` : ""} · {ageText(r.updatedAt, Date.now(), p.lang)}
                     </span>
                   </button>
                   <div className="route-actions">
@@ -448,65 +452,40 @@ export function NavScreen(p: NavProps) {
           {route && (
             <div className="cols">
               <div className="col">
-              <div className="route-head">
-                {isActiveRoute ? (
-                  <>
-                    <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>
-                    <Button size="touch" icon="square" onClick={p.onDeactivate}>{T("route.deactivate")}</Button>
-                  </>
-                ) : (
-                  <>
-                    <Button role="primary" icon="play" onClick={() => p.onActivate(route.id)}>{T("route.activate")}</Button>
-                    <span className="muted small">{T("route.previewNote")}</span>
-                  </>
-                )}
-              </div>
-              <label className="numfield">
-                <span>{T("nav.name")}</span>
-                <input
-                  ref={nameRef}
-                  className="field"
-                  defaultValue={route.name}
-                  key={route.id}
-                  onBlur={(e) => e.target.value.trim() && edit((r) => ({ ...r, name: e.target.value.trim(), updatedAt: now() }))}
-                />
-              </label>
-              <div className="choices">
-                <Button icon="pencil" onClick={p.onDrawOnMap}>{T("nav.draw")}</Button>
-                <Button icon="eye" disabled={route.points.length === 0} onClick={p.onShowRoute}>{T("nav.show")}</Button>
-                <Button icon="arrow-left-right" onClick={() => edit((r) => reverseRoute(r, now()))}>{T("nav.reverse")}</Button>
-              </div>
-
-              <h3>{T("nav.points")}</h3>
-              {route.points.length === 0 && <p className="muted small">{T("nav.pointsNone")}</p>}
-              <div className="pt-list">
-              {route.points.map((pt, i) => (
-                <div className="pt-row" key={pt.id}>
-                  <b className={p.targetIndex === i ? "pt-num mono target" : "pt-num mono"} aria-label={`${T("nav.points")} ${i + 1}${p.targetIndex === i ? " (visé)" : ""}`}>{i + 1}</b>
+              {wantRename && (
+                <label className="numfield">
+                  <span>{T("nav.name")}</span>
                   <input
-                    className="field pt-name"
-                    defaultValue={pt.name}
-                    key={`${pt.id}-${pt.name}`}
-                    aria-label={T("nav.name")}
-                    onBlur={(e) => edit((r) => renamePoint(r, i, e.target.value, now()))}
+                    ref={nameRef}
+                    className="field"
+                    defaultValue={route.name}
+                    key={route.id}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== route.name) edit((r) => ({ ...r, name: v, updatedAt: now() })); setWantRename(false); }}
                   />
-                  <div className="pt-alt">
-                    <span className="pt-alt-label" aria-hidden="true">{T("nav.point.altShort")} ({altUnit})</span>
-                    <MiniNum
-                      label={`${T("nav.point.alt")} (${altUnit})`}
-                      value={pt.altitude === null ? null : fromSI("altitude", prefs, pt.altitude)}
-                      onCommit={(v) => edit((r) => setPointAltitude(r, i, v === null ? null : meters(toSI("altitude", prefs, v)), now()))}
-                    />
-                  </div>
-                  <div className="pt-actions">
-                    <Button size="touch" icon="chevron-up" aria-label={T("nav.point.up")} disabled={i === 0} onClick={() => edit((r) => swapPoints(r, i, i - 1, now()))} />
-                    <Button size="touch" icon="chevron-down" aria-label={T("nav.point.down")} disabled={i === route.points.length - 1} onClick={() => edit((r) => swapPoints(r, i, i + 1, now()))} />
-                    <Button size="touch" icon="navigation" onClick={() => p.onDirect(i)}>{T("nav.point.direct")}</Button>
-                    <Button size="touch" icon="trash-2" aria-label={T("nav.delete")} onClick={() => { const before = route; edit((r) => removePoint(r, i, now())); p.onUndoable(T("nav.point.deleted"), () => p.onRoute(before)); }} />
-                  </div>
-                </div>
-              ))}
+                </label>
+              )}
+              <div className="choices route-head2">
+                {isActiveRoute
+                  ? <Button icon="square" onClick={p.onDeactivate}>{T("route.deactivate")}</Button>
+                  : <Button role="primary" icon="play" onClick={() => p.onActivate(route.id)}>{T("route.activate")}</Button>}
+                <Button icon="pencil" onClick={p.onDrawOnMap}>{T("nav.draw")}</Button>
+                <Button icon="ellipsis" aria-label={T("route.manage")} aria-expanded={detailMenu} onClick={() => setDetailMenu(!detailMenu)} />
               </div>
+              {detailMenu && (
+                <div className="route-menu">
+                  <Button size="touch" icon="eye" disabled={route.points.length === 0} onClick={() => { setDetailMenu(false); p.onShowRoute(); }}>{T("nav.show")}</Button>
+                  <Button size="touch" icon="arrow-left-right" disabled={route.points.length < 2} onClick={() => { setDetailMenu(false); edit((r) => reverseRoute(r, now())); }}>{T("nav.reverse")}</Button>
+                  <Button size="touch" icon="text-cursor-input" onClick={() => { setDetailMenu(false); setWantRename(true); }}>{T("route.rename")}</Button>
+                  <Button size="touch" icon="file-down" disabled={route.points.length < 2} onClick={() => { setDetailMenu(false); p.onDossier(); }}>{T("nav.dossier")}</Button>
+                  {(["gpx", "kml", "fpl", "pln"] as const).map((x) => (
+                    <Button key={x} size="touch" icon="download" disabled={route.points.length === 0} aria-label={`${T("route.export")} ${x.toUpperCase()}`} onClick={() => { setDetailMenu(false); exportById(route.id, x); }}>{x.toUpperCase()}</Button>
+                  ))}
+                </div>
+              )}
+              {route.points.length === 0
+                ? <p className="muted">{T("nav.pointsNone")}</p>
+                : <PointList lang={p.lang} prefs={prefs} route={route} targetIndex={p.targetIndex} onRoute={p.onRoute} onDirect={p.onDirect} onUndoable={p.onUndoable} />}
 
               </div>
               <div className="col">
@@ -530,7 +509,7 @@ export function NavScreen(p: NavProps) {
               </div>
               {depStale && <p className="error" role="alert">{T("nav.dep.stale")}</p>}
               <p className={awFailed ? "error small" : "muted small"} role="status">
-                {!autoOn ? T("nav.aw.manual") : !canAuto ? T("nav.aw.needAircraft") : p.autoWindBusy ? T("nav.aw.busy") : (awMsg ?? "")}
+                {!autoOn ? T("nav.aw.manual") : !canAuto ? T("nav.aw.needAircraft") : p.autoWindBusy ? T("nav.aw.busy") : (awFailed ? awMsg : "")}
                 {awFailed && autoOn && canAuto && !p.autoWindBusy && <> <Button size="compact" onClick={() => setAwRetry((n) => n + 1)}>{T("nav.aw.retry")}</Button></>}
               </p>
               <details className="windbox">
@@ -557,13 +536,6 @@ export function NavScreen(p: NavProps) {
                 </div>
               </details>
 
-              <h3>{T("nav.exportTitle")}</h3>
-              <div className="choices export-row">
-                {(["gpx", "kml", "fpl", "pln"] as RouteFormat[]).map((f) => (
-                  <Button key={f} size="compact" disabled={route.points.length === 0} onClick={() => download(`${route.name.replace(/[\\/:*?"<>|]/g, "_")}.${f}`, exportRoute(f, toRouteFile(route)))}>{f.toUpperCase()}</Button>
-                ))}
-                <Button {...(isActiveRoute ? { role: "primary" as const } : {})} icon="file-down" disabled={route.points.length < 2} onClick={p.onDossier}>{T("nav.dossier")}</Button>
-              </div>
               </div>
             </div>
           )}

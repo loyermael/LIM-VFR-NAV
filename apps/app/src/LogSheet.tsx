@@ -1,5 +1,6 @@
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { Answer } from "./ui/Answer";
 import { useEffect, useState, type ReactNode } from "react";
 import { t, type Key, type Lang } from "./i18n";
 import { checkZmin, decodeZmin, encodeZmin, hrDeviation, missingZmin, loadLogForm, saveLogForm, type ArrivalSheet, type LogModel } from "./logModel";
@@ -74,6 +75,7 @@ export function LogSheet(p: {
     </label>
   );
   const lastHe = m.legs[m.legs.length - 1]?.he ?? "";
+  const noWindOnly = !/\d/.test(m.totals.tav) || (p.fuel?.tripBasis != null && p.fuel.tripBasis !== "wind");
   const windMissing = m.winds.fl20 === "---" && m.winds.fl50 === "---" && m.winds.fl100 === "---";
   const windCell = (v: string) => (v === "---" ? <span className="ls-na">—</span> : v);
   // Même verdict que la page Carburant : l'excédent est l'embarqué moins TOUT le nécessaire (roulage, trajet, aléas, déroutement, réserve).
@@ -98,6 +100,10 @@ export function LogSheet(p: {
         </div>
         <Button icon="file-down" onClick={p.onPdf}>{T("log.pdfShort")}</Button>
       </div>
+
+      <Answer level="info" title={<>{noWindOnly ? m.totals.tsv : m.totals.tav} {T("log.ans.duration")}{lastHe ? ` · ${T("log.ans.arrival")} ${lastHe}` : ""}</>}>
+        {[noWindOnly ? T("log.ans.noWind") : "", lastHe ? "" : T("log.ans.noDep")].filter(Boolean).join(". ") || undefined}
+      </Answer>
 
       <h3>{T("log.params")}</h3>
       <div className="ls-params">

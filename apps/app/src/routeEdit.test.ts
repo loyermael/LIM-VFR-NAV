@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addPoint, fromRouteFile, movePoint, newRoute, nextPointName, removePoint, renamePoint, renameRoute, reverseRoute,
+  addPoint, fromRouteFile, movePoint, newRoute, nextPointName, removePoint, renamePoint, renameRoute, reorderPoint, reverseRoute,
   setDefaultWind, setLegWind, setPointAltitude, swapPoints, toRouteFile, toWindPlan, windFromKnots,
 } from "./routeEdit";
 import { meters } from "@lim/core";
@@ -105,5 +105,20 @@ describe("conversion avec les fichiers", () => {
     expect(back.points[1]!.altitude).toBe(900);
     expect(back.points[2]!.position).toEqual({ lat: 47, lon: 3 });
     expect(new Set(back.points.map((p) => p.id)).size).toBe(3);
+  });
+});
+
+describe("reorderPoint (poignée à glisser)", () => {
+  const four = () => { let r = newRoute("r", "R", 0); for (const [k, i] of ["a", "b", "c", "d"].entries()) r = addPoint(r, 45 + k, 3, i, 1); return r; };
+  const ids = (r: ReturnType<typeof four>) => r.points.map((x) => x.id).join("");
+  it("déplace vers le bas et vers le haut sans changer l'ordre des autres", () => {
+    expect(ids(reorderPoint(four(), 0, 2, 2))).toBe("bcad");
+    expect(ids(reorderPoint(four(), 3, 1, 2))).toBe("adbc");
+  });
+  it("efface les vents par branche (les branches changent) ; hors limites ou sur place : rien ne change", () => {
+    const w = setLegWind(four(), 0, { directionDeg: 270, speedMps: 5 }, 2);
+    expect(reorderPoint(w, 0, 1, 3).windByLeg).toEqual({});
+    expect(reorderPoint(w, 1, 1, 3)).toBe(w);
+    expect(reorderPoint(w, 0, 9, 3)).toBe(w);
   });
 });

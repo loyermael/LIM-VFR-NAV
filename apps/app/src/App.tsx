@@ -59,7 +59,7 @@ import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSourc
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
-import { NotamTab } from "./NotamTab";
+import { NotamKeyPanel, NotamTab } from "./NotamTab";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { FRENCH_FIRS, deleteNotams, fetchIcaoNotams, icaoAt, loadNotams, mergeNotams, notamsAtAirfield, notamsForFlight, parseNotams, saveNotams, type NotamSet } from "./notam";
 import { BriefingTab, MetarTab, SigmetTab, TafTab, type WxCommon } from "./WxTabs";
@@ -186,6 +186,9 @@ export function App() {
     undoTimer.current = setTimeout(() => setUndo(null), 6000);
   };
   const [routeView, setRouteView] = useState<"list" | "detail">("list");
+  /** Chaque changement d'écran ou d'onglet repart du haut de la page. */
+  const screenRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (screenRef.current) screenRef.current.scrollTop = 0; }, [screen, tab, routeView]);
   const [ceiling, setCeiling] = useState<number>(CEILING_FILTER.defaultFL);
   const [prefs, setPrefs] = useState<UnitPrefs>(loadUnitPrefs);
   const [gpsAltRef, setGpsAltRef] = useState<GpsAltitudeRef>(loadGpsAltitudeRef);
@@ -1110,6 +1113,12 @@ export function App() {
     if (s === "nav") setRouteView("list");
   };
   /** « Retour » remonte d'un niveau : du détail d'une route vers la liste, sinon vers la carte. */
+  /** Altitudes manquantes : ouvre la liste des points et pose le curseur dans la première case vide. */
+  const fillAltitudes = () => {
+    setTab(0);
+    setRouteView("detail");
+    setTimeout(() => screenRef.current?.querySelector<HTMLInputElement>(".pt2-alt input:placeholder-shown")?.focus(), 80);
+  };
   const goBack = () => { if (screen === "nav" && tab === 0 && routeView === "detail") setRouteView("list"); else open("map"); };
   const soon = (title: Key) => {
     setSoonTitle(title);
@@ -1286,6 +1295,8 @@ export function App() {
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
   const split = wide && screen === "nav";
   const mapActive = screen === "map" || split;
+  /** Page d'une route : son nom sert de titre à l'écran. */
+  const routeDetail = screen === "nav" && tab === 0 && routeView === "detail" && !!route;
   /** Hors de la carte, le bandeau de vol se réduit à une ligne en vol (prochain point, distance, altitude) et disparaît au sol. */
   const bar = bottomBar(mapActive, flightLatch.current);
   const lineCells = lineFields(targetPoint != null).flatMap((f) => { const c = cells.find((x) => (x.id ?? "wpt") === f); return c ? [{ ...c, key: f }] : []; });
@@ -1503,7 +1514,7 @@ export function App() {
             <ReplayBar lang={lang} track={replayTrack} replay={replay} onChange={setReplay} onClose={() => setReplay(null)} />
           </div>
         )}
-        {mapActive && isPreview && route && (
+        {screen === "map" && isPreview && route && (
           <div className="routebar" role="status">
             <span className="routebar-name"><Icon name="eye" size={16} /> <b>{T("route.preview")}</b> · {route.name}</span>
             <Button role="primary" size="touch" icon="play" onClick={() => requestActivate(route.id)}>{T("route.activate")}</Button>
@@ -1732,17 +1743,20 @@ export function App() {
         )}
 
         {screen !== "map" && (
-          <section className="screen">
+          <section className="screen" ref={screenRef}>
             <header className="screen-head">
               <Button icon="arrow-left" aria-label={T("back")} onClick={goBack} />
               <div className="sh-titles">
                 <h2>
-                  {screen === "soon" ? T(soonTitle) : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "aircraft" && tab === 1 ? T("nav.wb") : T(SCREEN_TITLE[screen] ?? "soon")}
+                  {screen === "soon" ? T(soonTitle) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : screen === "aircraft" && tab === 1 ? T("nav.wb") : T(SCREEN_TITLE[screen] ?? "soon")}
                 </h2>
                 {((screen === "aircraft" && tab === 1) || (screen === "nav" && (tab === 2 || tab === 3))) && route && (
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
                 )}
               </div>
+              {routeDetail && (isPreview || route.id !== activeRouteId
+                ? <span className="pvbadge">{T("route.preview")}</span>
+                : <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>)}
             </header>
             {screen === "settings" ? (
               <div className="settings">
@@ -1797,6 +1811,10 @@ export function App() {
                 )}
                 {tab === 1 && (
                   <>
+                <div className="unit-row" role="group" aria-label={T("units.preset")}>
+                  <div className="unit-name">{T("units.preset")}</div>
+                  <div className="choices"><button aria-pressed={prefs.groundSpeed === "kt" && prefs.distance === "nm" && prefs.altitude === "ft"} onClick={() => { const next: UnitPrefs = { ...prefs, groundSpeed: "kt", distance: "nm", altitude: "ft" }; setPrefs(next); saveUnitPrefs(next); }}>{T("units.aviation")}</button></div>
+                </div>
                 <h3>{T("set.units")}</h3>
                 {UNIT_ROWS.map(({ field, label }) => (
                   <div className="unit-row" key={field} role="group" aria-label={T(label)}>
@@ -1828,6 +1846,7 @@ export function App() {
                   nowMs={now}
                   stats={{ lastMsgMs: link.decoder.lastMsgMs, messages: link.decoder.messages, badCrc: link.decoder.badCrc, flarmRx: link.decoder.flarmRx, targets: trafficView.length }}
                 />
+                <NotamKeyPanel lang={lang} />
                   </>
                 )}
                 {tab === 3 && <BackupPanel lang={lang} />}
@@ -1964,6 +1983,7 @@ export function App() {
                 cursorM={cursorM}
                 onCursor={setCursorM}
                 aircraftM={aircraftM}
+                onFillAltitudes={fillAltitudes}
               />
             ) : screen === "nav" && tab === 4 ? (
               (() => {

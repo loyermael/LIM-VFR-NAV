@@ -1,6 +1,7 @@
 import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Button";
 import { ConfirmButton } from "./ui/ConfirmButton";
+import { InfoTip } from "./ui/InfoTip";
 import { useState } from "react";
 import {
   exportTrackGPX, exportTrackIGC, exportTrackKML, formatQuantity, fromSI, pointAt, trackStats, unitLabel, type TrackPoint, type UnitPrefs,
@@ -50,7 +51,7 @@ export function TimersTab(p: TimersProps) {
           ? <Button icon="square" onClick={p.onStopRec}>{T("tm.stopRec")}</Button>
           : <Button role="primary" icon="play" onClick={p.onStartRec}>{T("tm.startRec")}</Button>}
       </div>
-      <p className="muted small">{T("tm.autoNote")}</p>
+      <InfoTip label={T("tm.autoShort")} more={T("ui.more")}>{T("tm.autoNote")}</InfoTip>
 
       <h3>{T("tm.countdown")}</h3>
       <div className="bigtime sub" role="timer">{hms(cdRemaining(p.cd, p.nowMs))}</div>
@@ -72,7 +73,7 @@ export function TimersTab(p: TimersProps) {
           : <Button role="primary" icon="play" disabled={p.cd.durationMs <= 0} onClick={() => p.onCd(cdStart(p.cd, p.nowMs))}>{T("tm.start")}</Button>}
         {!running && p.cd.durationMs <= 0 && <span className="muted">{T("tm.pick")}</span>}
       </div>
-      <p className="muted small">{T("tm.alarmNote")}</p>
+      <InfoTip label={T("tm.alarmShort")} more={T("ui.more")}>{T("tm.alarmNote")}</InfoTip>
 
       <h3>{T("tm.stopwatch")}</h3>
       <div className="bigtime sub">{hms(swElapsed(p.sw, p.nowMs))}</div>

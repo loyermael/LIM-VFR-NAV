@@ -1,5 +1,7 @@
 import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Button";
+import { Answer } from "./ui/Answer";
+import { Source } from "./ui/Source";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { useMemo, useState } from "react";
 import { airspacesAlongRoute, type Airfield, type Airspace } from "@lim/core";
@@ -8,6 +10,7 @@ import { icaoAt, likelyAlternates, notamSubject, notamsForFlight, type Notam, ty
 import type { RouteRecord } from "./routeEdit";
 
 const KEY_STORAGE = "lim.notam.apiKey";
+const readKey = () => { try { return localStorage.getItem(KEY_STORAGE) ?? ""; } catch { return ""; } };
 const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + "Z";
 const ageText = (ms: number, now: number) => {
   const h = Math.max(0, Math.round((now - ms) / 3_600_000));
@@ -37,6 +40,23 @@ export function NotamCard({ lang, n, role }: { lang: Lang; n: Notam; role: Notam
   );
 }
 
+/** Clé du service NOTAM (Réglages › Connexions). Elle reste sur l'appareil et n'est envoyée qu'à ce service. */
+export function NotamKeyPanel(p: { lang: Lang }) {
+  const T = (k: Key) => t(p.lang, k);
+  const [key, setKey] = useState(readKey);
+  const save = (v: string) => { setKey(v); try { localStorage.setItem(KEY_STORAGE, v); } catch { /* stockage bloqué */ } };
+  return (
+    <div>
+      <h3>{T("notam.api")}</h3>
+      <label className="numfield">
+        <span>{T("notam.apiKey")}</span>
+        <input className="field mono" type="password" autoComplete="off" value={key} onChange={(e) => save(e.target.value)} />
+      </label>
+      <p className="muted small">{T("notam.keyStays")} {T("notam.apiHelp")}</p>
+    </div>
+  );
+}
+
 /**
  * Onglet NOTAM (écran Route) : import d'un texte NOTAM, récupération par API avec sa propre clé, puis NOTAM du vol rangés par groupes :
  * terrain de départ, terrain d'arrivée, autres points posés sur un terrain, dégagements probables, dangers sur la route.
@@ -58,7 +78,7 @@ export function NotamTab(p: {
 }) {
   const T = (k: Key) => t(p.lang, k);
   const [text, setText] = useState("");
-  const [key, setKey] = useState(() => { try { return localStorage.getItem(KEY_STORAGE) ?? ""; } catch { return ""; } });
+  const key = readKey().trim();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -80,7 +100,6 @@ export function NotamTab(p: {
     setMsg(err ? { ok: false, text: err } : { ok: true, text: okText });
     setBusy(false);
   };
-  const saveKey = (v: string) => { setKey(v); try { localStorage.setItem(KEY_STORAGE, v); } catch { /* stockage bloqué */ } };
 
   const adName = (icao: string | null) => (icao ? (p.airfields.find((x) => x.icao === icao)?.name ?? "") : "");
   const depIcao = p.route && p.route.points[0] ? icaoAt(p.route.points[0].position, p.airfields) : null;
@@ -101,11 +120,8 @@ export function NotamTab(p: {
       .map((h) => h.airspace)
       .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
   }, [p.route, p.airspaces]);
-  /** « Aucun NOTAM » n'a de sens que si des NOTAM ont été importés : sinon la situation est inconnue (jamais présentée comme « rien à signaler »). */
-  const emptyMark = () =>
-    p.set
-      ? <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("notam.none")}</span>
-      : <span className="stat-caution lc-stat"><Icon name="diamond-alert" size={16} />{T("notam.notImported")}</span>;
+  /** Un import ne couvre pas forcément tous les terrains : on dit « aucun dans l'import », jamais « rien à signaler ». */
+  const emptyMark = () => (p.set ? <span className="muted small">{T("notam.none")}</span> : null);
   const adRow = (role: NotamRole, icao: string) => {
     const list = relevant.filter((r) => r.role === role && r.notam.locations.includes(icao));
     if (list.length === 0) {
@@ -120,22 +136,63 @@ export function NotamTab(p: {
   };
   const routeNotams = relevant.filter((r) => r.role === "route");
 
-  return (
-    <div className="navscreen">
-      <p className="notam-warn" role="note"><Icon name="diamond-alert" size={20} />{T("notam.warning")}</p>
-      <div className="cols">
-      <div className="col">
-
-      {p.set && (
-        <p className="muted small">
-          {items.length} NOTAM · {T("notam.source")} : {p.set.source} · {T("notam.received")} {utc(p.set.importedAtMs)} ({ageText(p.set.importedAtMs, p.nowMs)})
-          {p.nowMs - p.set.importedAtMs > 24 * 3_600_000 ? ` — ${T("notam.stale")}` : ""}
-          {" "}<ConfirmButton className="btn-compact" label={T("notam.clear")} confirmLabel={T("tr.confirmDelete")} onConfirm={p.onClear} />
-        </p>
+  const stale = p.set !== null && p.nowMs - p.set.importedAtMs > 24 * 3_600_000;
+  const hasRoute = !!p.route && p.route.points.length > 0;
+  const n = (k: Key, v: number) => T(k).replace("{n}", String(v));
+  const answer = p.set === null
+    ? <Answer level="caution" title={T("notam.noneImported")}>{T("notam.unknown")}</Answer>
+    : (
+      <Answer level={stale ? "caution" : "info"} title={!hasRoute ? n("notam.nImported", items.length) : relevant.length > 0 ? n("notam.nFlight", relevant.length) : T("notam.zeroFlight")}>
+        {hasRoute && `${n("notam.nImported", items.length)}, `}{T("notam.received")} {utc(p.set.importedAtMs)} ({ageText(p.set.importedAtMs, p.nowMs)}){stale ? ` : ${T("notam.stale")}` : ""}
+      </Answer>
+    );
+  const importBox = (
+    <>
+      {p.set && <h3>{T("notam.import")}</h3>}
+      <textarea className="notam-paste" rows={4} value={text} placeholder={T("notam.paste")} aria-label={T("notam.paste")} onChange={(e) => setText(e.target.value)} />
+      <div className="choices">
+        <Button role="primary" icon="scroll-text" disabled={busy || text.trim() === ""} onClick={() => void run(async () => { const r = await p.onImportText(text, "texte"); if (!r) setText(""); return r; }, T("notam.imported"))}>{T("notam.analyse")}</Button>
+        <label className="filebtn has-icon">
+          <Icon name="upload" size={20} />{T("notam.file")}
+          <input type="file" hidden accept=".txt,.text,.notam" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run(async () => p.onImportText(await f.text(), f.name), T("notam.imported")); }} />
+        </label>
+        {key !== "" && <Button icon="download" disabled={busy || !hasRoute} onClick={() => void run(() => p.onFetchApi(key), T("notam.imported"))}>{busy ? T("notam.fetching") : T("notam.fetch")}</Button>}
+        {p.set && <ConfirmButton className="end" label={T("notam.clear")} confirmLabel={T("tr.confirmDelete")} onConfirm={p.onClear} />}
+      </div>
+      {msg && <p className={msg.ok ? "muted small" : "error"} role="status">{msg.text}</p>}
+      {key === "" && <p className="src">{T("notam.autoHint")}</p>}
+    </>
+  );
+  const zoneRows = zones.map((z) => (
+    <div className="inforow" key={z.id}><span><b>{z.name}</b></span><small>{z.typeLabel} · {z.lower.label} → {z.upper.label}</small></div>
+  ));
+  /** Sans import, une seule liste de terrains : l'alerte est déjà en haut, elle n'est pas répétée. */
+  const plain = (
+    <>
+      {(depIcao || arrIcao || viaIcaos.length > 0 || alternates.length > 0) && (
+        <>
+          <h3>{T("notam.ads")}</h3>
+          <div className="infolist">
+            {([
+              ...(depIcao ? [[depIcao, T("notam.role.dep")]] : []),
+              ...(arrIcao && !sameAd ? [[arrIcao, T("notam.role.arr")]] : []),
+              ...viaIcaos.map((i) => [i, T("notam.role.via")]),
+              ...alternates.map((i) => [i, T("notam.role.alt")]),
+            ] as [string, string][]).map(([i, role]) => <div className="inforow" key={`${i}-${role}`}><span><b className="mono">{i}</b> {adName(i)}</span><small>{role}</small></div>)}
+          </div>
+        </>
       )}
-      {!p.set && <p className="muted small">{T("notam.noneImported")}</p>}
-
-      {p.route && p.route.points.length > 0 && (
+      {zones.length > 0 && (
+        <details className="acc">
+          <summary>{zones.length} {T("notam.zones")}<Icon name="chevron-down" size={20} /></summary>
+          {zoneRows}
+        </details>
+      )}
+    </>
+  );
+  const groups = (
+    <>
+      {hasRoute && (
         <>
           {depIcao && (
             <section className="notam-group">
@@ -161,50 +218,40 @@ export function NotamTab(p: {
               {alternates.map((i) => adRow("alt", i))}
             </section>
           )}
-          <section className="notam-group">
-            <h3>{T("notam.group.route")}</h3>
-            {zones.map((z) => (
-              <p className="notam-empty" key={z.id}><b>{z.name}</b> <span className="muted small">{z.typeLabel} · {z.lower.label} → {z.upper.label}</span> {emptyMark()}</p>
-            ))}
-            {routeNotams.map((r) => <NotamCard key={r.notam.id} lang={p.lang} n={r.notam} role={r.role} />)}
-            {zones.length === 0 && routeNotams.length === 0 && <p className="muted small">{p.route.points.length < 2 ? T("notam.needTwo") : T("notam.none")}</p>}
-          </section>
+          {pts.length >= 2 && (
+            <section className="notam-group">
+              <h3>{T("notam.group.route")}</h3>
+              {routeNotams.map((r) => <NotamCard key={r.notam.id} lang={p.lang} n={r.notam} role={r.role} />)}
+              {routeNotams.length === 0 && <p className="muted small">{T("notam.none")}</p>}
+              {zones.length > 0 && (
+                <details className="acc">
+                  <summary>{zones.length} {T("notam.zones")}<Icon name="chevron-down" size={20} /></summary>
+                  {zoneRows}
+                </details>
+              )}
+            </section>
+          )}
         </>
       )}
-      {p.set && others.length > 0 && (
+      {others.length > 0 && (
         <>
           <div className="choices">
             <Button icon="eye" onClick={() => setShowAll(!showAll)}>{showAll ? T("notam.hideOthers") : `${T("notam.showOthers")} (${others.length})`}</Button>
           </div>
-          {showAll && others.map((n) => <NotamCard key={n.id} lang={p.lang} n={n} role={null} />)}
+          {showAll && others.map((x) => <NotamCard key={x.id} lang={p.lang} n={x} role={null} />)}
         </>
       )}
-      </div>
-      <div className="col">
-      <h3>{T("notam.import")}</h3>
-      <textarea className="notam-paste" rows={5} value={text} placeholder={T("notam.paste")} aria-label={T("notam.paste")} onChange={(e) => setText(e.target.value)} />
-      <div className="choices">
-        <Button role="primary" icon="scroll-text" disabled={busy || text.trim() === ""} onClick={() => void run(async () => { const r = await p.onImportText(text, "texte"); if (!r) setText(""); return r; }, T("notam.imported"))}>{T("notam.analyse")}</Button>
-        <label className="filebtn has-icon">
-          <Icon name="upload" size={20} />{T("notam.file")}
-          <input type="file" hidden accept=".txt,.text,.notam" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run(async () => p.onImportText(await f.text(), f.name), T("notam.imported")); }} />
-        </label>
-      </div>
+    </>
+  );
 
-      <details className="perfbox">
-        <summary>{T("notam.api")}</summary>
-        <p className="muted small">{T("notam.apiHelp")}</p>
-        <label className="numfield">
-          <span>{T("notam.apiKey")}</span>
-          <input className="field mono" type="password" autoComplete="off" value={key} onChange={(e) => saveKey(e.target.value)} />
-        </label>
-        <Button icon="download" disabled={busy || key.trim() === "" || !p.route || p.route.points.length === 0} onClick={() => void run(() => p.onFetchApi(key.trim()), T("notam.imported"))}>{busy ? T("notam.fetching") : T("notam.fetch")}</Button>
-        {!p.route && <p className="muted small">{T("notam.needRoute")}</p>}
-      </details>
-      {msg && <p className={msg.ok ? "muted small" : "error"} role="status">{msg.text}</p>}
-
+  return (
+    <div className="navscreen">
+      {answer}
+      <div className="cols">
+        <div className="col">{p.set ? groups : importBox}</div>
+        <div className="col">{p.set ? importBox : plain}</div>
       </div>
-      </div>
+      <Source text={T("src.briefing")} links={["SOFIA", "SIA"]} or={T("ui.or")} />
     </div>
   );
 }

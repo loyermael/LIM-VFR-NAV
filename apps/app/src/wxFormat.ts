@@ -73,3 +73,25 @@ export function utcRange(fromMs: number, toMs: number): string {
   const diff = day(toMs) - day(fromMs);
   return `${utcTime(fromMs)}–${utcTime(toMs)}${diff > 0 ? `+${diff}` : ""}`;
 }
+
+/** Nom de station lisible : « Aurillac Arpt, AR, FR » → « Aurillac ». */
+export function stationName(name: string): string {
+  const short = name.replace(/(,\s*[A-Z0-9]{2})+$/, "").replace(/\s+(Arpt|Airport|Airfield|Afld)\.?$/i, "").trim();
+  return short === "" ? name : short;
+}
+
+export interface CategoryEntry { readonly station: string; readonly category: "VFR" | "MVFR" | "IFR" | "LIFR" | null; readonly stale: boolean }
+const RANK = { VFR: 0, MVFR: 1, IFR: 2, LIFR: 3 } as const;
+
+/**
+ * Pire condition d'une liste de messages. `ok` n'est vrai que si tout est VFR, récent et lisible :
+ * un message périmé ou sans catégorie ne permet jamais d'afficher du vert.
+ */
+export function worstCategory(entries: readonly CategoryEntry[]): { station: string; category: keyof typeof RANK; stale: number; unknown: number; ok: boolean } | null {
+  let best: { station: string; category: keyof typeof RANK } | null = null;
+  for (const e of entries) if (e.category !== null && (best === null || RANK[e.category] > RANK[best.category])) best = { station: e.station, category: e.category };
+  if (best === null) return null;
+  const stale = entries.filter((e) => e.stale).length;
+  const unknown = entries.filter((e) => e.category === null).length;
+  return { ...best, stale, unknown, ok: best.category === "VFR" && stale === 0 && unknown === 0 };
+}

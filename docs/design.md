@@ -91,3 +91,14 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Deux jeux de chiffres** : bouton « 1/2 » en bas à droite de la carte ou glissement horizontal sur les chiffres ; le choix est gardé. Prochain point et altitude ne changent jamais de place, ni les cases de hauteur. Jeu 2 : UTC, heure locale, altitude prévue (et Z min), arrivée.
 - **Heure d'arrivée** : distance restante à la vitesse sol du moment ; `---` sous 20 kt.
 - Le bouton s'efface quand une fiche est ouverte, et quand le profil est affiché sur un téléphone couché ; le glissement reste possible.
+
+## Moins de texte, la réponse d'abord (maquette `apps/app/design-textes.html`)
+
+- **La réponse en haut** : Espaces, NOTAM, Météo, Carburant et Log commencent par un bloc `Answer` (icône, phrase en gros, une ligne, au plus une action).
+- **Jamais de fausse bonne nouvelle** : le vert seulement si tout est vérifié. Altitude manquante → « à vérifier » ou « à compléter » ; rien d'importé → « Aucun NOTAM importé » ; import sans NOTAM pour un terrain → « aucun dans l'import » ; METAR de plus de 90 min ou sans catégorie → pas de vert. La météo annonce le pire (TEMPO et PROB du TAF compris), jamais « VFR sur toute la route ».
+- **Explications derrière un ⓘ** (`InfoTip`, bouton de 44 px). Une mise en garde importante garde aussi une trace hors du ⓘ.
+- **Source officielle** : une seule ligne en bas (`Source`), avec le lien. L'avertissement de démarrage ne change pas.
+- **Casse normale** pour les boutons, les titres et les noms. Capitales seulement pour les petits titres de section, les étiquettes et les en-têtes de tableau.
+- **Chasse fixe** pour les valeurs, codes, fréquences et heures. Les phrases : Plex Sans, 14 px au moins.
+- **Points de la route** (`PointList`) : poignée à glisser (ou flèches du clavier), nom sur toute la place, une colonne « Alt. », le reste dans « … ».
+- **Haut de page** à chaque changement d'écran ou d'onglet. Clé API NOTAM dans Réglages › Connexions.
