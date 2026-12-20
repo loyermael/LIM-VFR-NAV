@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { importWxFiles, type WxSet } from "./wxData";
 
-/** Adresse du relais du projet, une fois déployé ; vide = pas de relais. */
-const DEFAULT_RELAY_URL = "";
+/** Adresse du relais du projet (Cloudflare Worker, dossier `relay/`) ; vide = pas de relais. */
+const DEFAULT_RELAY_URL = "https://lim-meteo.loyer-mael.workers.dev";
 const CHECK_EVERY_MS = 15 * 60_000;
 /** Deux demandes automatiques ne se suivent jamais de plus près. */
 const MIN_GAP_MS = 5 * 60_000;
