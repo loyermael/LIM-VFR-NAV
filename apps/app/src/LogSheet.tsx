@@ -2,7 +2,7 @@ import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { useEffect, useState, type ReactNode } from "react";
 import { t, type Key, type Lang } from "./i18n";
-import { checkZmin, hrDeviation, loadLogForm, saveLogForm, type ArrivalSheet, type LogModel } from "./logModel";
+import { checkZmin, decodeZmin, encodeZmin, hrDeviation, missingZmin, loadLogForm, saveLogForm, type ArrivalSheet, type LogModel } from "./logModel";
 import type { FuelSheet, FuelView } from "./fuel";
 import { UnitField } from "./ui/UnitField";
 
@@ -82,7 +82,8 @@ export function LogSheet(p: {
   const [showAlt, setShowAlt] = useState(false);
   const altShown = showAlt || ["deg", "toda3", "lda3"].some((k) => val(k) !== "");
   const pt = (j: number) => m.points[j];
-  const zChecks = m.legs.map((l, i) => checkZmin(l, form[`z${i}`] ?? "", i === m.legs.length - 1, p.altUnit));
+  const zChecks = m.legs.map((l, i) => checkZmin(l, decodeZmin(form[l.zKey], p.altUnit), i === m.legs.length - 1, p.altUnit));
+  const zMissing = missingZmin(m.legs, form);
   const Z_ORDER = { bad: 0, near: 1, unreadable: 2 } as const;
   const zAlerts = zChecks.flatMap((c, i) => (c ? [{ ...c, i }] : [])).sort((a, b) => Z_ORDER[a.level] - Z_ORDER[b.level]);
   const noteDefault = (j: number) => [pt(j)?.freq, pt(j)?.alt].filter(Boolean).join(" · ");
@@ -148,6 +149,12 @@ export function LogSheet(p: {
             <span>{pt(a.i)?.name} → {pt(a.i + 1)?.name} : {a.level === "unreadable" ? T("log.z.unreadable") : T(a.level === "bad" ? "log.z.bad" : "log.z.near").replace("{d}", `${Math.abs(a.diff)} ${p.altUnit}`)}</span>
           </div>
         ))}
+        {zMissing.length > 0 && (
+          <div className="missing">
+            <Icon name="info" size={20} />
+            <span>{T("log.z.missing")} : {zMissing.map((i) => `${pt(i)?.name} → ${pt(i + 1)?.name}`).join(", ")}</span>
+          </div>
+        )}
       </div>
       {/* Tableau en quinconce, comme le log papier : chaque report est à cheval sur la jonction de deux branches. */}
       <div className="ls-table">
@@ -167,7 +174,7 @@ export function LogSheet(p: {
             <div key={`z${i}`} className={`lt-cell lt-z${cls}${zWarn ? ` z-${zl}` : ""}`} style={{ gridRow: `${row} / span 2` }}>
               <span className="arrow">{zWarn && <Icon name={zl === "bad" ? "triangle-alert" : "diamond-alert"} size={16} />}{l.trend === "climb" ? "↗" : l.trend === "descent" ? "↘" : "→"}</span>
               {l.z ? <b>{l.z}</b> : <i className="ls-na">—</i>}
-              <input className="zmin" aria-label="Z min" placeholder="Z min" inputMode="decimal" value={form[`z${i}`] ?? ""} onChange={(e) => setField(`z${i}`, e.target.value)} />
+              <input className="zmin" aria-label="Z min" placeholder="Z min" inputMode="decimal" value={decodeZmin(form[l.zKey], p.altUnit)} onChange={(e) => setField(l.zKey, encodeZmin(e.target.value, p.altUnit))} />
             </div>,
             <div key={`c${i}`} className={`lt-cell lt-c${cls}`} style={{ gridRow: `${row} / span 2` }}><i>{l.cm}°</i><b>{l.rm}<small>°</small></b><span /></div>,
             <div key={`d${i}`} className={`lt-cell lt-d${cls}`} style={{ gridRow: `${row} / span 2` }}><i>{l.dsd}</i><b>{l.d}</b><i>{l.dta}</i></div>,

@@ -12,6 +12,8 @@ import type { RouteRecord } from "./routeEdit";
 
 export interface LogPoint { readonly name: string; readonly freq: string; readonly alt: string }
 export interface LogLeg {
+  /** Clé de la Z min de la branche (voir `zminKey`). */
+  readonly zKey: string;
   readonly rm: string; readonly cm: string; readonly d: string; readonly tsv: string; readonly tav: string; readonly he: string;
   /** Altitude du point d'arrivée de la branche, tendance (montée / palier / descente), distance depuis le départ (au début de la branche) et distance restante. */
   readonly z: string; readonly trend: "climb" | "level" | "descent" | null; readonly dsd: string; readonly dta: string;
@@ -116,6 +118,7 @@ export function buildLogModel(i: LogModelInput): LogModel {
     departure: route.departureMs === null ? "" : hhmm(route.departureMs),
     points,
     legs: log.legs.map((l) => ({
+      zKey: zminKey(l.from.id, l.to.id),
       rm: formatAngle((showTrue ? l.trueCourse : l.magneticCourse) as number),
       cm: formatAngle(l.trueHeading === null ? null : ((showTrue ? l.trueHeading : l.magneticHeading) as number)),
       d: dist(l.distance as number),
@@ -253,12 +256,57 @@ export function arrivalSheet(i: Pick<AutoFieldsInput, "prefs" | "log" | "airfiel
 /** Marge au-dessus de Z min en dessous de laquelle la branche passe en orange (pieds). JUGÉ, validé sur maquette. */
 export const Z_MARGIN_FT = 300;
 
-/** Altitude saisie à la main : « 2400 », « 2 400 ft », « 2,400 » ; null si vide, NaN si illisible (un niveau de vol n'est pas une altitude). */
-export function parseZmin(text: string): number | null {
-  const s = text.replace(/\s/g, "").replace(/(ft|m)$/i, "");
-  if (s === "") return null;
-  if (/^\d{1,2}[.,]\d{3}$/.test(s)) return Number(s.replace(/[.,]/, ""));
-  return /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(",", ".")) : NaN;
+/**
+ * Z min d'une branche, dans la feuille de la route : rangée par les identifiants de ses deux points, pas par son numéro. Elle suit donc la branche
+ * quand on ajoute, retire ou réordonne des points, et reste valable dans les deux sens (route inversée).
+ */
+export const zminKey = (a: string, b: string): string => `zm:${[a, b].sort().join("|")}`;
+/** Texte saisi gardé avec l'unité d'affichage du moment (« ft:2400 ») ; vide = pas de Z min. */
+export const encodeZmin = (text: string, unit: string): string => (text.trim() === "" ? "" : `${unit}:${text}`);
+/** Texte à afficher dans l'unité actuelle : tel que saisi si elle n'a pas changé, sinon converti et arrondi au-dessus (jamais une mini plus basse). */
+export function decodeZmin(stored: string | undefined, unit: string): string {
+  const m = /^(ft|m):([\s\S]*)$/.exec(stored ?? "");
+  if (!m) return "";
+  const [, from = "", text = ""] = m;
+  if (from === unit) return text;
+  const v = parseZmin(text, from);
+  return v === null || Number.isNaN(v) ? text : String(Math.ceil((from === "ft" ? v * FT : v / FT) - 1e-6));
+}
+
+/** Passe les anciennes Z min rangées par numéro de branche (« z0 », « z1 »…) à la clé par points ; `null` = rien à changer. */
+export function migrateZmin(form: Record<string, string>, pointIds: readonly string[], unit: string): Record<string, string> | null {
+  const old = Object.keys(form).filter((k) => /^z\d+$/.test(k));
+  if (old.length === 0) return null;
+  const out = { ...form };
+  for (const k of old) {
+    const i = Number(k.slice(1));
+    const a = pointIds[i], b = pointIds[i + 1];
+    if (a !== undefined && b !== undefined && out[zminKey(a, b)] === undefined) {
+      const v = encodeZmin(form[k] ?? "", unit);
+      if (v !== "") out[zminKey(a, b)] = v;
+    }
+    delete out[k];
+  }
+  return out;
+}
+
+/** Branches sans Z min alors que la route en a déjà reçu une (point ajouté ou retiré) : à ressaisir. La descente finale n'en demande pas. */
+export function missingZmin(legs: readonly Pick<LogLeg, "zKey" | "trend">[], form: Record<string, string>): number[] {
+  if (!Object.entries(form).some(([k, v]) => k.startsWith("zm:") && v !== "")) return [];
+  return legs.flatMap((l, i) => (form[l.zKey] || (i === legs.length - 1 && l.trend === "descent") ? [] : [i]));
+}
+
+/**
+ * Altitude saisie à la main, rendue dans l'unité `unit` : « 2400 », « 2 400 ft », « 2,400 » ; une unité écrite l'emporte sur l'unité d'affichage.
+ * null si vide, NaN si illisible (un niveau de vol n'est pas une altitude).
+ */
+export function parseZmin(text: string, unit: string): number | null {
+  const t = text.replace(/\s/g, "").toLowerCase();
+  const own = /(ft|m)$/.exec(t)?.[1];
+  const s = own ? t.slice(0, -own.length) : t;
+  if (s === "") return own ? NaN : null;
+  const v = /^\d{1,2}[.,]\d{3}$/.test(s) ? Number(s.replace(/[.,]/, "")) : /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(",", ".")) : NaN;
+  return !own || own === unit ? v : own === "m" ? v / FT : v * FT;
 }
 
 export interface ZCheck { readonly level: "bad" | "near" | "unreadable"; /** Altitude prévue − Z min (unité d'affichage) ; 0 si illisible. */ readonly diff: number }
@@ -268,10 +316,10 @@ export interface ZCheck { readonly level: "bad" | "near" | "unreadable"; /** Alt
  * La descente finale vers le terrain d'arrivée passe forcément sous la Z min de la branche : elle n'est pas signalée.
  */
 export function checkZmin(leg: Pick<LogLeg, "z" | "trend">, zmin: string, isLast: boolean, unit: string): ZCheck | null {
-  const min = parseZmin(zmin);
+  const min = parseZmin(zmin, unit);
   if (min === null) return null;
   if (Number.isNaN(min)) return { level: "unreadable", diff: 0 };
-  const z = parseZmin(leg.z);
+  const z = parseZmin(leg.z, unit);
   if (z === null || Number.isNaN(z) || (isLast && leg.trend === "descent")) return null;
   const diff = Math.round(z - min);
   if (diff < 0) return { level: "bad", diff };

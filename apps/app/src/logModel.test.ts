@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNIT_PREFS } from "@lim/core";
-import { checkZmin, parseZmin, baseFactor, hrDeviation, minutesText } from "./logModel";
+import { checkZmin, decodeZmin, encodeZmin, migrateZmin, missingZmin, parseZmin, zminKey, baseFactor, hrDeviation, minutesText } from "./logModel";
 import { buildLogPdf } from "./logPdf";
 
 describe("log : facteur de base et durées", () => {
@@ -21,7 +21,7 @@ describe("log : facteur de base et durées", () => {
       route: "Test", aircraft: "F-TEST", vp: "130", vpUnit: "km/h", fb: "0.46", fbUnit: "min/km", conso: "12", consoUnit: "L/h",
       winds: { fl20: "270°/10", fl50: "---", fl100: "---" }, departure: "10:20",
       points: [{ name: "LFHV", freq: "118.255", alt: "1000" }, { name: "LFKL", freq: "", alt: "" }],
-      legs: [{ rm: "165", cm: "179", d: "24", tsv: "11'", tav: "11'", he: "10:31", z: "1000", trend: "level" as const, dsd: "0", dta: "24" }],
+      legs: [{ zKey: "zm:a|b", rm: "165", cm: "179", d: "24", tsv: "11'", tav: "11'", he: "10:31", z: "1000", trend: "level" as const, dsd: "0", dta: "24" }],
       totals: { d: "24", dUnit: "km", tsv: "11'", tav: "11'", fuel: "2.3" },
     };
     const bytes = await buildLogPdf({ model, form: { atis: "118.255 / QNH 1018", note0: "123.500 - 600" } });
@@ -89,11 +89,11 @@ describe("log : écart Hr − He", () => {
 describe("altitude mini (Z min)", () => {
   const leg = (z: string, trend: "climb" | "level" | "descent" | null = "level") => ({ z, trend });
   it("lit les écritures courantes et refuse le reste", () => {
-    expect(parseZmin("")).toBeNull();
-    expect(parseZmin(" 2 400 ft")).toBe(2400);
-    expect(parseZmin("2,400")).toBe(2400);
-    expect(parseZmin("750,5 m")).toBe(750.5);
-    expect(parseZmin("FL045")).toBeNaN();
+    expect(parseZmin("", "ft")).toBeNull();
+    expect(parseZmin(" 2 400 ft", "ft")).toBe(2400);
+    expect(parseZmin("2,400", "ft")).toBe(2400);
+    expect(parseZmin("750,5 m", "m")).toBe(750.5);
+    expect(parseZmin("FL045", "ft")).toBeNaN();
   });
   it("rouge dessous, orange à moins de 300 ft, rien à 300 ft ou sans saisie", () => {
     expect(checkZmin(leg("2500"), "3100", false, "ft")).toEqual({ level: "bad", diff: -600 });
@@ -112,5 +112,41 @@ describe("altitude mini (Z min)", () => {
     expect(checkZmin(leg("900", "descent"), "2200", true, "ft")).toBeNull();
     expect(checkZmin(leg("900", "descent"), "2200", false, "ft")?.level).toBe("bad");
     expect(checkZmin(leg("900", "level"), "2200", true, "ft")?.level).toBe("bad");
+  });
+});
+
+describe("Z min attachée à sa branche et à son unité", () => {
+  const legs = (...ids: string[]) => ids.slice(1).map((b, i) => ({ zKey: zminKey(ids[i] ?? "", b), trend: "level" as const }));
+  const form = { [zminKey("A", "B")]: "ft:2000", [zminKey("B", "C")]: "ft:3100" };
+  const read = (...ids: string[]) => legs(...ids).map((l) => decodeZmin((form as Record<string, string>)[l.zKey], "ft"));
+  it("suit la branche quand un point est ajouté, retiré ou la route inversée", () => {
+    expect(read("A", "B", "C")).toEqual(["2000", "3100"]);
+    expect(read("N", "A", "B", "C")).toEqual(["", "2000", "3100"]);
+    expect(read("A", "X", "B", "C")).toEqual(["", "", "3100"]);
+    expect(read("A", "C")).toEqual([""]);
+    expect(read("C", "B", "A")).toEqual(["3100", "2000"]);
+  });
+  it("signale les branches à ressaisir, pas la descente finale, ni une route jamais remplie", () => {
+    expect(missingZmin(legs("A", "X", "B", "C"), form)).toEqual([0, 1]);
+    expect(missingZmin([{ zKey: zminKey("A", "C"), trend: "descent" }], form)).toEqual([]);
+    expect(missingZmin(legs("A", "B", "C"), { z9: "1" })).toEqual([]);
+  });
+  it("convertit au changement d'unité, arrondi au-dessus, et revient au texte saisi", () => {
+    const s = encodeZmin("2400", "ft");
+    expect(decodeZmin(s, "m")).toBe("732"); // 731,52 m
+    expect(decodeZmin(s, "ft")).toBe("2400");
+    expect(decodeZmin(encodeZmin("800", "m"), "ft")).toBe("2625"); // 2624,7 ft
+    expect(decodeZmin(encodeZmin("FL045", "ft"), "m")).toBe("FL045");
+    expect(encodeZmin("  ", "ft")).toBe("");
+    expect(decodeZmin(undefined, "ft")).toBe("");
+  });
+  it("une unité écrite par le pilote l'emporte", () => {
+    expect(parseZmin("800 m", "ft")).toBeCloseTo(2624.67, 1);
+    expect(parseZmin("2400 ft", "m")).toBeCloseTo(731.52, 2);
+  });
+  it("reprend les anciennes valeurs rangées par numéro, une seule fois", () => {
+    const m = migrateZmin({ z0: "2000", z1: "", z7: "900", note0: "x" }, ["A", "B", "C"], "ft");
+    expect(m).toEqual({ note0: "x", [zminKey("A", "B")]: "ft:2000" });
+    expect(migrateZmin(m ?? {}, ["A", "B", "C"], "ft")).toBeNull();
   });
 });

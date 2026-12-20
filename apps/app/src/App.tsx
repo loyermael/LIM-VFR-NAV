@@ -52,7 +52,7 @@ import { arrivalMs, bottomBar, clockText, isBarSwipe, lineFields, nextFlightLatc
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
-import { loadLogForm, parseZmin, vpKey } from "./logModel";
+import { decodeZmin, loadLogForm, migrateZmin, parseZmin, saveLogForm, vpKey, zminKey } from "./logModel";
 
 import { deleteOverlay, loadOverlays, readOverlayFile, saveOverlay, type Overlay } from "./overlays";
 import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSource } from "./positionSource";
@@ -724,7 +724,17 @@ export function App() {
       .catch(() => setGeoid(null));
     loadOverlays().then(setOverlays).catch(() => setOverlays([]));
     loadCharts().then((c) => { setCharts(c); setLostCharts([...getLostCharts()]); }).catch(() => setCharts([]));
-    loadRoutes().then(setRoutes).catch(() => setRoutes([]));
+    loadRoutes()
+      .then((all) => {
+        // Anciennes Z min rangées par numéro de branche : reprises avant que la route puisse être modifiée.
+        const unit = unitLabel("altitude", loadUnitPrefs());
+        for (const r of all) {
+          const form = migrateZmin(loadLogForm(r.id), r.points.map((x) => x.id), unit);
+          if (form) saveLogForm(r.id, form);
+        }
+        setRoutes(all);
+      })
+      .catch(() => setRoutes([]));
     loadWx()
       .then((all) => {
         for (const d of all) {
@@ -1257,7 +1267,9 @@ export function App() {
   /** Second jeu : heures et altitude prévue. Le prochain point et l'altitude gardent leur place. */
   const onRoute = !adhoc && activeRoute !== null && targetIndex !== null;
   const plannedAlt = onRoute ? (activeRoute.points[targetIndex]?.altitude ?? null) : null;
-  const plannedMin = barSet === 1 && onRoute && targetIndex >= 1 ? parseZmin(loadLogForm(activeRoute.id)[`z${targetIndex - 1}`] ?? "") : null;
+  const altU = unitLabel("altitude", prefs);
+  const legEnds = onRoute ? [activeRoute.points[targetIndex - 1], activeRoute.points[targetIndex]] : [];
+  const plannedMin = barSet === 1 && legEnds[0] && legEnds[1] ? parseZmin(decodeZmin(loadLogForm(activeRoute?.id ?? "")[zminKey(legEnds[0].id, legEnds[1].id)], altU), altU) : null;
   const ahead = onRoute ? activeRoute.points.slice(targetIndex) : [];
   const aheadM = ahead.reduce((sum, pt, i) => (i === 0 ? 0 : sum + distance((ahead[i - 1] ?? pt).position, pt.position)), 0);
   const arrival = direct && fix ? arrivalMs(now, direct.timeToGo, fix.groundSpeed, aheadM) : null;
@@ -1265,7 +1277,7 @@ export function App() {
     { id: null, label: T("cell.utc"), value: clockText(now, true) },
     { id: null, label: T("cell.local"), value: clockText(now, false) },
     ...cells.slice(2, 4),
-    { id: null, label: T("cell.planned"), value: plannedAlt === null ? "---" : formatQuantity("altitude", prefs, plannedAlt), unit: unitLabel("altitude", prefs), sub: plannedMin !== null && !Number.isNaN(plannedMin) ? `${T("cell.min")} ${plannedMin}` : undefined },
+    { id: null, label: T("cell.planned"), value: plannedAlt === null ? "---" : formatQuantity("altitude", prefs, plannedAlt), unit: unitLabel("altitude", prefs), sub: plannedMin !== null && !Number.isNaN(plannedMin) ? `${T("cell.min")} ${Math.ceil(plannedMin)}` : undefined },
     { id: null, label: T("cell.arrival"), value: arrival === null ? "---" : clockText(arrival, false), unit: T("cell.localUnit"), sub: onRoute ? ahead[ahead.length - 1]?.name : targetPoint?.name },
   ];
   const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); };

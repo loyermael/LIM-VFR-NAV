@@ -1441,6 +1441,7 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .zsum:empty { display: none; }
 .zsum > div { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border: 2px solid var(--ink); font-weight: 600; }
 .zsum .icon { flex: none; }
+.zsum .missing, .zsum .unreadable { background: var(--field); border-width: 1px; }
 .zsum .bad, .ls-table .lt-z.z-bad { background: var(--signal); color: var(--on-signal); }
 .zsum .near, .ls-table .lt-z.z-near { background: var(--caution); color: var(--on-caution); }
 .ls-table .lt-z.z-bad .arrow, .ls-table .lt-z.z-near .arrow { display: flex; align-items: center; gap: 2px; color: inherit; opacity: 1; }
