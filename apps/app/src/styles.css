@@ -1352,7 +1352,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .emptybox p { margin: 0; }
 .wx-fresh { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: 560px; border-top: var(--rule-hair); padding-top: var(--sp-3); }
 /* Crédits de la carte : jamais sous la colonne de boutons. */
-.map .maplibregl-ctrl-bottom-right { max-width: calc(100% - var(--h-control) - 2 * var(--sp-3)); }
 /* Carte et panneau Route côte à côte : le message se centre sur la partie visible de la carte, sous la pastille GPS. */
 .stage.split .mapmsg { left: calc((100% - 600px) / 2); max-width: calc(100% - 600px - 2 * var(--sp-3)); top: calc(var(--sp-3) + var(--h-control) + var(--sp-4)); }
 .flightline .icon { flex: none; }
@@ -1361,9 +1360,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 /* Le message de la carte laisse la colonne « Calques / jour-nuit » libre. */
 @media (max-width: 900px) { .stage:not(.split) .mapmsg { left: calc(var(--sp-3) + env(safe-area-inset-left)); transform: none; width: auto; max-width: min(400px, calc(100% - var(--h-control) - 3 * var(--sp-3) - env(safe-area-inset-right))); } }
 /* Crédits de la carte : lisibles et non éblouissants la nuit. */
-:root[data-theme='dark'] .map .maplibregl-ctrl-attrib { background: var(--field); color: var(--ink-muted); }
-:root[data-theme='dark'] .map .maplibregl-ctrl-attrib a { color: inherit; }
-:root[data-theme='dark'] .map .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
 /* Paysage, panneaux et finitions (19/12/2026) : voir apps/app/design-panneaux.html */
 /* Alerte GPS : reste jusqu'à ce qu'on la touche, puis laisse la place à la pastille. Rangée à gauche, hors de la colonne « Calques / jour-nuit ». */
@@ -1454,7 +1450,6 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 /* Une fiche ouverte prend cette place ; le glissement sur les chiffres reste possible. */
 .stage:has(> .sheet) .swapbtn { display: none; }
 /* Sources de la carte : à gauche du bouton. */
-.stage:has(> .swapbtn) .map .maplibregl-ctrl-bottom-right { right: calc(86px + 2 * var(--sp-3) + env(safe-area-inset-right)); max-width: calc(100% - 86px - var(--h-control) - 4 * var(--sp-3)); }
 /* Profil en vol : au-dessus du bouton quand il prendrait sa place. */
 @media (max-width: 1000px) { .stage .fprofile { bottom: calc(2 * var(--sp-3) + var(--h-control)); } }
 @media (min-width: 1100px) { .stage.split .fprofile { bottom: calc(2 * var(--sp-3) + var(--h-control)); } }
@@ -1531,3 +1526,5 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .notam-paste { font-family: var(--font-text); font-size: var(--fs-16); }
 .sp-zl { text-transform: none; letter-spacing: 0; }
 .fp-kpis b, .statusbanner .fp-kpis b { font-size: var(--fs-24); }
+/* Crédit des cartes : visible quelques secondes au démarrage, puis dans Calques. */
+.mapcredit { position: absolute; z-index: 1; left: calc(2 * var(--sp-3) + var(--h-control) + env(safe-area-inset-left)); bottom: var(--sp-3); max-width: calc(100% - 86px - var(--h-control) - 4 * var(--sp-3)); padding: var(--sp-1) var(--sp-2); background: var(--field); color: var(--ink); font-size: var(--fs-12); text-decoration: none; }

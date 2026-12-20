@@ -102,3 +102,4 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Chasse fixe** pour les valeurs, codes, fréquences et heures. Les phrases : Plex Sans, 14 px au moins.
 - **Points de la route** (`PointList`) : poignée à glisser (ou flèches du clavier), nom sur toute la place, une colonne « Alt. », le reste dans « … ».
 - **Haut de page** à chaque changement d'écran ou d'onglet. Clé API NOTAM dans Réglages › Connexions.
+- **Crédit des cartes** : 6 s sur la carte au démarrage et au changement de fond (OpenStreetMap exige au moins 5 s), puis dans Calques › Sources des cartes. Pas de ⓘ permanent sur la carte.

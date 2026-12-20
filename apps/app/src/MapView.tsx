@@ -451,7 +451,7 @@ export function MapView(props: MapViewProps) {
       center: [2.35, 46.6], // centre de vue initial sur la France, pas une donnée aéronautique
       zoom: 5,
       doubleClickZoom: false, // le double-tap ouvre les détails ; le zoom passe par le pincement et les boutons + / −
-      attributionControl: { compact: true },
+      attributionControl: false, // crédits : MapCredit au démarrage, puis Calques › Sources des cartes
     });
     map.current = m;
     latest.current.onMapApi?.({ getBounds: () => { const b = m.getBounds(); return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }; } });

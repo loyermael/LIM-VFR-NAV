@@ -45,6 +45,8 @@ import { useAircraft } from "./aircraftStore";
 import { computeFuelSheet } from "./fuel";
 import { SpacesTab } from "./SpacesTab";
 import { loadWarningHidden, saveWarningHidden } from "./warningPref";
+import { OSM_COPYRIGHT_URL, mapCredits } from "./mapCredits";
+import { MapCredit } from "./ui/MapCredit";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
@@ -1302,6 +1304,7 @@ export function App() {
   /** Page d'une route : son nom sert de titre à l'écran. */
   const routeDetail = screen === "nav" && tab === 0 && routeView === "detail" && !!route;
   /** Hors de la carte, le bandeau de vol se réduit à une ligne en vol (prochain point, distance, altitude) et disparaît au sol. */
+  const credit = mapCredits(basePrefs, radar !== null).join(" · ");
   const bar = bottomBar(mapActive, flightLatch.current);
   const lineCells = lineFields(targetPoint != null).flatMap((f) => { const c = cells.find((x) => (x.id ?? "wpt") === f); return c ? [{ ...c, key: f }] : []; });
   const toggle = (sc: Screen) => open(screen === sc ? "map" : sc);
@@ -1743,9 +1746,16 @@ export function App() {
                 />
               </>
             )}
+
+            <h3>{T("lay.credits")}</h3>
+            <p className="src">
+              {mapCredits({ base: "aero", relief: true }, true).join(" · ")}{" "}
+              <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noreferrer">{T("lay.osmLicence")}</a>
+            </p>
           </aside>
         )}
 
+        <MapCredit key={credit} text={credit} />
         {screen !== "map" && (
           <section className="screen" ref={screenRef}>
             <header className="screen-head">
