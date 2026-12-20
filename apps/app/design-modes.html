@@ -1,0 +1,108 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette mode Préparation / mode Vol</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+html:has(body.index){height:auto}body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0;max-width:100%}figcaption{font-weight:600;margin-bottom:8px}
+.frame{overflow:hidden;border:2px solid var(--ink);box-sizing:content-box;max-width:100%}
+.frame iframe{border:0;display:block;transform-origin:0 0}
+.sim{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.fakemap{position:absolute;inset:0}.fakemap svg{width:100%;height:100%;display:block}
+.rightctl{position:absolute;right:12px;top:12px;z-index:2;display:flex;flex-direction:column;gap:8px}
+.rightctl button{width:56px;min-height:56px;padding:0;display:grid;place-items:center;box-shadow:var(--shadow-pop)}
+.fakemap{position:absolute;inset:0}.fakemap svg{width:100%;height:100%;display:block}
+.rightctl{position:absolute;right:12px;top:12px;z-index:2;display:flex;flex-direction:column;gap:8px}
+.rightctl button{width:56px;min-height:56px;padding:0;display:grid;place-items:center;box-shadow:var(--shadow-pop)}
+.mapctl button{display:grid;place-items:center}
+.toolbar .go{margin-left:auto}
+.toolbar .back{margin-left:auto}
+/* Mode Vol : la barre passe à l'encre, on voit le mode d'un coup d'œil */
+.vol .toolbar{background:var(--ink);border-bottom-color:var(--ink)}
+.vol .toolbar button{min-height:64px;font-size:20px;background:var(--field);color:var(--ink);border-color:var(--field)}
+.vol .toolbar button[aria-pressed=true]{background:var(--ink);color:var(--on-ink);border:2px solid var(--on-ink)}
+.vol .toolbar .back{background:transparent;color:var(--on-ink);border-color:transparent;font-size:16px;padding:0 8px}
+@media(max-width:600px){.vol .toolbar button{padding:0 12px}}
+/* Panneau de vol : la carte et les chiffres restent visibles */
+.fpanel{position:absolute;z-index:3;left:0;right:0;bottom:0;max-height:56%;overflow:auto;background:var(--paper);border-top:var(--rule-heavy);padding:12px;display:grid;gap:12px;align-content:start}
+.fpanel header{display:flex;align-items:center;justify-content:space-between;gap:12px}.fpanel h2{margin:0;font-family:var(--font-display);font-stretch:68%;font-size:28px}
+.fpanel header button{width:56px;min-height:56px;padding:0;display:grid;place-items:center}
+.fl{width:100%;border-collapse:collapse;background:var(--field);border:var(--rule-line)}
+.fl th{font-size:14px;text-align:right;padding:6px 8px;color:var(--ink-muted)}.fl th:first-child,.fl td:first-child{text-align:left}
+.fl td{border-top:var(--rule-hair);padding:10px 8px;text-align:right;font-family:var(--font-mono);font-size:18px;font-weight:600;white-space:nowrap}
+.fl td:first-child{font-family:var(--font-text)}
+.fl tr.on td{background:var(--ink);color:var(--on-ink)}
+.wl{display:grid;border:var(--rule-line);background:var(--field)}.wl div{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 12px}.wl div+div{border-top:var(--rule-hair)}.wl span.n{flex:1}
+.dl{display:grid;gap:8px}.dl button{min-height:56px;display:flex;justify-content:space-between;align-items:center;text-align:left}
+.msg{position:absolute;z-index:4;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px;background:var(--field);border:2px solid var(--ink);box-shadow:var(--shadow-pop)}
+.msg p{flex:1 1 calc(100% - 48px);margin:0;font-weight:600}.msg button{min-height:56px}
+.more{position:absolute;z-index:5;right:12px;top:8px;display:grid;gap:8px;padding:12px;background:var(--field);border:2px solid var(--ink);box-shadow:var(--shadow-pop);min-width:200px}
+.wide .fpanel{left:auto;top:0;width:400px;max-height:none;border-top:0;border-left:var(--rule-heavy)}
+.wide.open .rightctl{right:412px}.wide .msg{right:auto;max-width:560px;left:84px}
+.wide .datagrid{grid-template-columns:repeat(6,1fr)}.wide .cell:nth-child(n){border-top:0}.wide .cell:nth-child(4){border-left:var(--rule-line)}
+.open:not(.wide) .fakemap{bottom:50%}
+</style></head><body><script type="module">
+import { ICON_NODES } from "/src/ui/iconData.ts";
+const I=(n,s=20)=>'<svg class="icon" viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(ICON_NODES[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const art='<div class="fakemap"><svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice"><rect width="400" height="600" fill="#fff"/><path d="M0 0H120L80 90 30 130 0 220Z" fill="#cfe8f4"/><path d="M400 210 320 260 330 400 400 440Z" fill="#fbe9b5"/><path d="M150 360 220 330 260 420 190 480Z" fill="#fbe9b5"/><path d="M60 230 150 210 240 270 310 150M230 520 250 420 300 330" fill="none" stroke="#5fa8cf" stroke-width="2"/><circle cx="290" cy="330" r="62" fill="#1d46a6" fill-opacity=".1" stroke="#1d46a6" stroke-width="2"/><path d="M95 440 200 300 330 190" fill="none" stroke="#c2188c" stroke-width="5"/><path d="M200 284l6 14 14 6-14 4-3 12h-6l-3-12-14-4 14-6z" fill="var(--signal)" stroke="#fff"/></svg></div><div class="attrib">© OpenStreetMap</div>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),WIDE=innerWidth>=900;
+const st={mode:Q.get('m')||'prep',panel:Q.get('p'),msg:Q.get('g'),more:Q.get('o')==='1',fly:Q.get('f')==='1'};
+const B={plus:'Zoom avant',minus:'Zoom arrière','locate-fixed':'Centrer',pencil:'Tracer','chart-line':'Profil',compass:'Orientation',layers:'Calques',moon:'Mode nuit'};
+const bt=l=>l.map(i=>'<button aria-label="'+B[i]+'" aria-pressed="'+(i==='locate-fixed')+'">'+I(i,24)+'</button>').join('');
+const b=(i,l,a,c='',p=false)=>'<button class="has-icon '+c+'" data-a="'+a+'" aria-pressed="'+p+'">'+(i?I(i):'')+l+'</button>';
+const bar=()=>{
+  if(st.mode==='old')return '<nav class="toolbar">'+b('navigation','Direct','','btn-critical')+(WIDE?[['route','Route'],['plane','Avion'],['cloud-sun','Météo'],['timer','Vol'],['file-text','Docs'],['database','Données'],['settings','Réglages']]:[['route','Route'],['ellipsis','Plus']]).map(([i,l])=>b(i,l,'')).join('')+'</nav>';
+  if(st.mode==='prep')return '<nav class="toolbar">'+b('route','Route','')+(WIDE?[['plane','Avion'],['cloud-sun','Météo'],['timer','Traces'],['file-text','Docs'],['database','Données'],['settings','Réglages']].map(([i,l])=>b(i,l,'')).join(''):b('cloud-sun','Météo','')+'<button data-a="more" aria-label="Plus" aria-pressed="'+st.more+'">'+I('ellipsis')+'</button>')+b('plane','Voler','fly','btn-primary go')+'</nav>';
+  return '<nav class="toolbar">'+b('navigation','Direct','direct','',st.panel==='direct')+b(WIDE?'clipboard-list':'','Log','log','',st.panel==='log')+b(WIDE?'cloud-sun':'','Météo','wx','',st.panel==='wx')+'<button class="back has-icon" data-a="prep" aria-label="Revenir à la préparation">'+I('arrow-left')+(WIDE?'Préparation':'Prépa')+'</button></nav>'};
+const grid=()=>{const v=x=>st.fly?x:'---';return '<footer class="datagrid">'+[['Vitesse','kt',v('108')],['Route','°M',v('164')],['Prochain','','WPT02'],['Altitude','ft',v('2480'),'QNH 1013'],['Relèvement','°M',v('166')],['Distance','NM',v('12.4'),st.fly?'6:53':'']].map(([l,u,x,s])=>'<div class="cell"><div class="label"><span>'+l+'</span>'+(u?'<span>'+u+'</span>':'')+'</div><div class="value">'+x+'</div>'+(s?'<div class="sub">'+s+'</div>':'')+'</div>').join('')+'</footer>'};
+const cat=c=>'<span class="cat cat-'+c+'">'+I(c==='VFR'?'circle-check':'diamond-alert',16)+c+'</span>';
+const P={
+ log:()=>['Log','<table class="fl"><tr><th>Point</th><th>Rm</th><th>Alt.</th><th>Z min</th><th>Heure</th></tr>'+[['WPT02','166°','2500','1900','14:12',1],['WPT03','201°','3500','3100','14:24'],['WPT04','238°','4500','4200','14:37'],['LFYY','251°','—','—','14:51']].map(r=>'<tr'+(r[5]?' class="on"':'')+'>'+r.slice(0,5).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table>'],
+ wx:()=>['Météo','<div class="wl">'+[['LFXX','35 min','VFR'],['LFZZ','42 min','VFR'],['LFYY','38 min','MVFR']].map(([i,a,c])=>'<div><b class="mono">'+i+'</b><span class="n muted">'+a+'</span>'+cat(c)+'</div>').join('')+'</div><p class="muted">Météo reçue il y a 35 min. Aucun SIGMET reçu sur la route.</p>'],
+ direct:()=>['Direct vers…','<div class="dl">'+[['WPT02','12.4 NM'],['WPT03','31.0 NM'],['LFZZ (terrain proche)','8.2 NM']].map(([a,d])=>'<button><span>'+a+'</span><span class="mono">'+d+'</span></button>').join('')+'</div>'],
+};
+const MSG={
+ takeoff:()=>'<div class="msg" role="status">'+I('plane',24)+'<p>Décollage détecté : mode Vol</p>'+b('','Rester en préparation','prep')+'</div>',
+ landing:()=>'<div class="msg" role="status">'+I('circle-check',24)+'<p>Vol terminé ?</p>'+b('','Préparation','prep')+b('','Rester en vol','hide')+'</div>',
+};
+function draw(){
+  const vol=st.mode==='vol',p=vol&&st.panel?P[st.panel]():null;
+  document.body.className=(vol?'vol':st.mode)+(WIDE?' wide':'')+(p?' open':'');
+  queueMicrotask(()=>{const m=document.querySelector('.msg'),c=document.querySelector('.mapctl');if(m&&c&&!WIDE)c.style.bottom=m.offsetHeight+24+'px'});
+  const left=p&&!WIDE?'':'<div class="mapctl">'+bt(vol?['plus','minus','locate-fixed','chart-line','compass']:['plus','minus','locate-fixed','pencil','chart-line','compass'])+'</div>';
+  document.body.innerHTML='<div class="app">'+bar()+'<div class="stage">'+art+'<div class="maptop"><div class="routechip-wrap"><button class="routechip">'+I('route',16)+'<span class="routechip-name">Route d\'essai</span></button></div></div>'+left+'<div class="rightctl">'+bt(['layers','moon'])+'</div>'
+   +(p?'<aside class="fpanel"><header><h2>'+p[0]+'</h2><button data-a="close" aria-label="Fermer">'+I('x',24)+'</button></header>'+p[1]+'</aside>':'')
+   +(st.msg&&!p?MSG[st.msg]():'')
+   +(st.more&&st.mode==='prep'?'<div class="more">'+[['plane','Avion'],['timer','Traces'],['file-text','Docs'],['database','Données'],['settings','Réglages']].map(([i,l])=>b(i,l,'')).join('')+'</div>':'')
+   +'</div>'+(st.mode==='prep'&&!st.fly?'':grid())+'</div>';
+}
+const act=a=>{
+  if(a==='fly')Object.assign(st,{mode:'vol',panel:null,msg:null,more:false});
+  else if(a==='prep')Object.assign(st,{mode:'prep',panel:null,msg:null});
+  else if(a==='more')st.more=!st.more;
+  else if(a==='close')st.panel=null;
+  else if(a==='hide')st.msg=null;
+  else if(a==='takeoff')Object.assign(st,{mode:'vol',fly:true,panel:null,more:false,msg:'takeoff'});
+  else if(a==='landing')Object.assign(st,{fly:false,panel:null,msg:st.mode==='vol'?'landing':null});
+  else if(a==='night')document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  else if(P[a])st.panel=st.panel===a?null:a;
+  else return;
+  draw()};
+if(S){draw();document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)act(t.dataset.a)});addEventListener('message',e=>{if(e.origin===location.origin&&typeof e.data==='string')act(e.data)})}
+else{
+  document.body.className='index';
+  const fig=(q,w,h,k,c,id='')=>'<figure><figcaption>'+c+'</figcaption><div class="frame"><iframe '+(id?'id="'+id+'" ':'')+'title="'+c+'" src="design-modes.html?s=1&'+q+'" data-k="'+k+'" style="width:'+w+'px;height:'+h+'px"></iframe></div></figure>';
+  const row=(t,l,f)=>'<section><h2>'+t+'</h2><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+f.join('')+'</div></section>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Mode Préparation et mode Vol</h1><p>Maquette à valider. La carte est un schéma, les valeurs sont inventées.</p>'
+  +row('1. Essaie toi-même',['Touche « Voler », puis Log, Météo ou Direct.','Les boutons ci-dessous simulent le décollage, l\'atterrissage et la nuit.'],['<div style="max-width:100%"><div class="sim"><button data-m="takeoff">Décollage</button><button data-m="landing">Atterrissage</button><button data-m="night">Jour / nuit</button></div>'+fig('m=prep',390,844,.8,'Téléphone','demo')+'</div>'])
+  +row('2. Au sol : mode Préparation',['Tout ce qui sert à préparer : Route, Météo, et le reste dans « … ».','Un bouton jaune « Voler ». Les chiffres de vol sont cachés au sol : la carte est plus grande.'],[fig('m=old',390,844,.8,'Avant'),fig('m=prep',390,844,.8,'Après')])
+  +row('3. En vol : mode Vol',['Trois gros boutons : Direct, Log et Météo. Avion, Docs, Données et Réglages sont cachés.','La barre du haut est foncée : tu vois tout de suite dans quel mode tu es.','Log et Météo s\'ouvrent dans un panneau. La carte et les six chiffres restent visibles.','« Tracer » est caché, pour ne pas modifier la route par erreur.'],[fig('m=vol&f=1',390,844,.8,'Carte seule'),fig('m=vol&f=1&p=log',390,844,.8,'Log ouvert')])
+  +row('4. Le changement automatique',['Au décollage, l\'app passe en mode Vol. Si tu préfères rester en préparation, un bouton le permet, et l\'app n\'insiste plus pendant ce vol.','Après l\'atterrissage, elle demande. Elle ne quitte jamais le mode Vol toute seule.','Les alertes (espaces, GPS perdu, trafic) marchent pareil dans les deux modes.'],[fig('m=vol&f=1&g=takeoff',390,844,.8,'Au décollage'),fig('m=vol&g=landing',390,844,.8,'Après l\'atterrissage')])
+  +row('5. Tablette et ordinateur',['Le panneau s\'ouvre à droite de la carte.'],[fig('m=old&f=1',1180,820,.5,'Avant'),fig('m=vol&f=1&p=log',1180,820,.5,'Après, Log ouvert')]));
+  document.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>document.getElementById('demo').contentWindow.postMessage(x.dataset.m,location.origin));
+  const fit=()=>document.querySelectorAll('iframe').forEach(i=>{const w=parseInt(i.style.width),h=parseInt(i.style.height),k=Math.min(+i.dataset.k,(document.documentElement.clientWidth-52)/w),f=i.parentElement;f.style.width=w*k+'px';f.style.height=h*k+'px';i.style.transform='scale('+k+')'});
+  fit();addEventListener('resize',fit);
+}
+</script></body></html>
