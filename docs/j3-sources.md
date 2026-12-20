@@ -30,6 +30,8 @@ Les données sont ensuite stockées sur l'appareil (hors-ligne) avec leur source
 ## AIRAC
 Cycle de 28 jours ; le cycle courant est calculé (le 10/11/2026 : cycle 2611, entré en vigueur le 29/10/2026, suivant le 26/11/2026). L'application affiche le cycle courant **et** la date de l'export openAIP, et **prévient** que l'export n'est pas un jeu AIRAC officiel ; elle signale un export de plus de 28 jours.
 
+> **Mise à jour du 20/12/2026** : les NOTAM sont chargés depuis SOFIA-Briefing. Voir `docs/notam.md`. Les conclusions ci-dessous sont dépassées.
+
 ## NOTAM : sources possibles et limites
 - **SIA (NOTAMweb)** : consultation sur le site, pas d'interface programmatique documentée.
 - **SOFIA-Briefing** : service officiel de préparation de vol, avec compte.

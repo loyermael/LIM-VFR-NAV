@@ -385,9 +385,7 @@ table.navlog tr.now td { font-weight: 700; background: var(--paper-2); }
 .lt-fill b { font-family: var(--font-display); font-stretch: var(--stretch-display); }
 
 /* NOTAM */
-.notam-warn { border: var(--rule-line); padding: var(--sp-2) var(--sp-3); background: var(--field); margin: 0; }
 .notam-paste { width: 100%; border: var(--rule-line); background: var(--field); padding: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-14); }
-.notam-text { margin: var(--sp-1) 0; font-family: var(--font-mono); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Route : section vent et décollage compacte, tableau de vents aligné, export discret. */
 .wd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: var(--sp-3); align-items: end; }
@@ -404,11 +402,6 @@ input.mini { width: 100%; min-width: 0; height: var(--h-touch); border: var(--ru
 .wg-n { font-family: var(--font-mono); font-size: var(--fs-14); font-weight: 600; white-space: nowrap; }
 .wg-reset { min-width: var(--h-compact); width: var(--h-compact); padding: 0; }
 .export-row { gap: var(--sp-2); }
-.notam-group { display: grid; gap: var(--sp-2); }
-.notam-group > h3 { margin-bottom: 0; }
-.notam-field { display: grid; gap: var(--sp-1); border-top: var(--rule-hair); padding-top: var(--sp-2); }
-.notam-field-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; }
-.notam-field p { margin: 0; }
 
 /* Débordements à 320-375 px : les libellés longs passent à la ligne au lieu d'élargir leur colonne. */
 .screen > * { min-width: 0; }
@@ -478,12 +471,10 @@ button.row { text-align: left; }
 .nightbtn { position: absolute; right: calc(var(--sp-3) + env(safe-area-inset-right)); top: calc(2 * var(--sp-3) + var(--h-control)); z-index: 2; width: var(--h-control); min-height: var(--h-control); padding: 0; display: grid; place-items: center; box-shadow: var(--shadow-pop); }
 
 /* Catégories d'information dans les fiches : liseré + symbole + libellé (jamais la couleur seule). Fréquences : neutres. */
-.kind-notam { --kind: var(--cat-notam); }
 .kind-meteo { --kind: var(--cat-meteo); }
 .kind-piste { --kind: var(--cat-piste); }
-.wx-card.kind-notam, .wx-card.kind-meteo { border-left: 6px solid var(--kind); padding-left: var(--sp-2); }
+.wx-card.kind-meteo { border-left: 6px solid var(--kind); padding-left: var(--sp-2); }
 .sheet dl .kind-piste { border-left: 6px solid var(--kind); padding-left: var(--sp-2); }
-.notam-field { border-left: 6px solid var(--cat-notam); padding-left: var(--sp-2); }
 
 /* Information neutre (source, date, cycle) : barre bleue + carré « i ». */
 .infonote { border-left: 6px solid var(--info); padding-left: var(--sp-2); }
@@ -523,7 +514,6 @@ button.row { text-align: left; }
 /* Taille tactile 44 px (actions de ligne serrées), valeur de curseur en grand, NOTAM vides sur une ligne, import en primaire. */
 .btn-touch { min-height: var(--h-touch); min-width: var(--h-touch); font-size: var(--fs-14); padding: 0 var(--sp-3); }
 .bigval { font-family: var(--font-mono); font-weight: 600; font-size: var(--fs-28); line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--data-figure); margin: 0 0 var(--sp-1); }
-.notam-empty { margin: 0; padding: var(--sp-1) 0 var(--sp-1) var(--sp-2); border-top: var(--rule-hair); border-left: 6px solid var(--hair); }
 .filebtn.btn-primary { background: var(--brand); color: var(--on-brand); border-color: var(--ink); min-height: var(--h-control); font-size: var(--fs-20); }
 
 /* Écrans de lecture (document, trace) : une seule barre en haut (retour + titre) ; l'en-tête d'écran et les onglets disparaissent pour laisser la place au contenu. */
@@ -878,9 +868,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .addrow { margin-top: var(--sp-2); } .addrow > button:first-child { border: 2px dashed var(--ink-muted); background: transparent; } .addrow > button:not(:first-child) { border: var(--rule-line); }
 
 /* Avertissement NOTAM : prudence (orange, forme + texte), pas une erreur. */
-.notam-warn { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border: 2px solid var(--caution); background: var(--field); color: var(--ink); font-family: var(--font-text); font-size: var(--fs-14); }
-.notam-warn .icon { flex: none; color: var(--caution); }
-.notam-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
 /* ---------- Log de nav : lisibilité sur téléphone ---------- */
 /* Choix de l'avion : le menu prend toute la largeur, « Gérer les avions » passe dessous (plus de bouton coupé). */
@@ -1343,6 +1330,9 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .navscreen .emptybox h3 { font-family: var(--font-display); font-stretch: var(--stretch-display); font-size: var(--fs-24); letter-spacing: 0; text-transform: none; border: 0; padding: 0; margin: 0; }
 .emptybox p { margin: 0; }
 .wx-fresh { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: 560px; border-top: var(--rule-hair); padding-top: var(--sp-3); }
+.wx-fresh > button { flex: none; }
+a.filebtn { color: var(--ink); text-decoration: none; }
+.notams dd a { color: inherit; }
 /* Crédits de la carte : jamais sous la colonne de boutons. */
 /* Carte et panneau Route côte à côte : le message se centre sur la partie visible de la carte, sous la pastille GPS. */
 .stage.split .mapmsg { left: calc((100% - 600px) / 2); max-width: calc(100% - 600px - 2 * var(--sp-3)); top: calc(var(--sp-3) + var(--h-control) + var(--sp-4)); }
@@ -1557,3 +1547,29 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .maptop .banner.gpsmsg .banner-x { width: 32px; min-height: 32px; }
 /* Le nom de la route part toujours du bord gauche. Fenêtre peu haute : les boutons qui monteraient jusqu'à lui passent dans une 2e colonne. */
 @media (min-width: 601px) { .mapctl:not(.mapctl-r) { max-height: calc(100% - 36px - 3 * var(--sp-3)); flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; overflow: visible; } }
+
+/* NOTAM (maquette design-notam.html) : une carte par lieu, une ligne par NOTAM. */
+.notams > p, .ntp p { margin: 0; }
+.ntcols, .ntcols > div { display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
+@media (min-width: 900px) { .ntcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ntp { min-width: 0; background: var(--field); border: var(--rule-line); border-left: 10px solid var(--hair); }
+.ntp.first { border-left-color: var(--caution-ink); } .ntp.na { border-left: 10px dashed var(--caution-ink); }
+.ntp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); padding: var(--sp-3); }
+.navscreen .ntp-h h3 { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; font-family: var(--font-text); font-stretch: normal; font-size: 20px; font-weight: 700; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.navscreen .ntp-h h3::before, .navscreen .ntp-h h3::after { display: none; }
+.ntp-h h3 small { margin-left: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-14); font-weight: 400; color: var(--ink-muted); }
+.ntp-h > span { font-size: var(--fs-14); color: var(--ink-muted); }
+.ntp > p { padding: 0 var(--sp-3) var(--sp-3); color: var(--ink-muted); } .ntp > p.strong { color: var(--ink); font-weight: 600; }
+.nt { border-top: var(--rule-hair); min-width: 0; } .ntlist { border: var(--rule-line); background: var(--field); } .ntlist > .nt:first-child { border-top: 0; }
+.nt-main { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px; gap: 2px var(--sp-3); align-items: start; width: 100%; min-height: var(--h-control); padding: var(--sp-3); border: 0; background: none; color: var(--ink); text-align: left; white-space: normal; font-family: var(--font-text); font-stretch: normal; font-weight: 400; font-size: var(--fs-16); text-transform: none; letter-spacing: 0; }
+.nt-main .icon { margin-top: 2px; } .nt.first .nt-main > .icon:first-child { color: var(--caution-ink); }
+.nt-main b { font-size: 18px; line-height: 1.25; } .nt-main small { display: block; font-size: var(--fs-14); color: var(--ink-muted); overflow-wrap: anywhere; }
+.nt-text { grid-column: 2 / -1; margin-top: var(--sp-1); font-family: var(--font-mono); font-size: var(--fs-14); line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nt-text.all { display: block; white-space: pre-wrap; }
+.nt-in { padding: 0 var(--sp-3) var(--sp-2) 48px; } .nt-in dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; } .nt-in dt { color: var(--ink-muted); } .nt-in dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; } .nt-in .rawbox { margin: 0; }
+.ntfold { background: var(--field); border: var(--rule-line); } .nt-more { border-top: var(--rule-hair); }
+.ntfold > summary, .nt-more > summary { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); cursor: pointer; font-weight: 600; list-style: none; }
+.ntfold > summary::-webkit-details-marker, .nt-more > summary::-webkit-details-marker { display: none; }
+.ntfold > summary span, .nt-more > summary span { flex: 1; min-width: 0; } .ntfold summary small, .nt-more summary small { display: block; font-weight: 400; font-size: var(--fs-14); color: var(--ink-muted); }
+.ntfold[open] > summary > .icon:last-child, .nt-more[open] > summary > .icon { transform: rotate(180deg); }
+.ntfold-in { display: grid; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); } .ntfold-in p { margin: 0; }

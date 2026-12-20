@@ -62,9 +62,10 @@ import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSourc
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
-import { NotamKeyPanel, NotamTab } from "./NotamTab";
+import { NotamTab, notamAge } from "./NotamTab";
 import { ConfirmButton } from "./ui/ConfirmButton";
-import { FRENCH_FIRS, deleteNotams, fetchIcaoNotams, icaoAt, loadNotams, mergeNotams, notamsAtAirfield, notamsForFlight, parseNotams, saveNotams, type NotamSet } from "./notam";
+import { deleteNotams, icaoAt, loadNotams, mergeNotams, notamsAtAirfield, notamsForFlight, parseNotams, saveNotams, type NotamSet } from "./notam";
+import { buildSet, manualOf, mergeParts, notamCoverage, useNotamRelay } from "./notamSofia";
 import { RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
 import { wxStart } from "./wxRoute";
 import { localTime } from "./wxFormat";
@@ -236,7 +237,18 @@ export function App() {
   const aeroInput = useRef<HTMLInputElement>(null);
   // Météo : prévisions de vent (réseau pour les charger, cache sur l'appareil pour l'ensuite).
   const [notamSet, setNotamSet] = useState<NotamSet | null>(null);
-  useEffect(() => { loadNotams().then(setNotamSet).catch(() => undefined); }, []);
+  const [notamReady, setNotamReady] = useState(false);
+  const notamRef = useRef<NotamSet | null>(null);
+  const putNotams = async (next: NotamSet | null) => {
+    notamRef.current = next;
+    setNotamSet(next);
+    await (next ? saveNotams(next) : deleteNotams()).catch(() => undefined);
+  };
+  useEffect(() => {
+    try { localStorage.removeItem("lim.notam.apiKey"); } catch { /* ancienne clé, plus utilisée */ }
+    loadNotams().then((x) => { notamRef.current = x; setNotamSet(x); }).catch(() => undefined).finally(() => setNotamReady(true));
+  }, []);
+  const notamRelay = useNotamRelay(notamSet, notamReady, (parts) => putNotams(mergeParts(notamRef.current, parts, Date.now())));
   const [windForecasts, setWindForecasts] = useState<Map<string, WindForecast>>(new Map());
   const [windBusy, setWindBusy] = useState(false);
   const [metarSet, setMetarSet] = useState<MetarSet | null>(null);
@@ -546,30 +558,13 @@ export function App() {
       setAutoWindBusy(false);
     }
   };
-  /** Ajoute des NOTAM (texte importé ou réponse du service) à ceux déjà reçus ; les NOTAMC / NOTAMR retirent les NOTAM visés. */
-  const addNotams = async (incoming: ReturnType<typeof parseNotams>, source: string) => {
-    const next: NotamSet = { id: "notam", importedAtMs: Date.now(), source, items: mergeNotams(notamSet?.items ?? [], incoming) };
-    await saveNotams(next).catch(() => undefined);
-    setNotamSet(next);
-  };
-  const importNotamText = async (text: string, source: string): Promise<string | null> => {
+  /** NOTAM ajoutés à la main (secours) ; les NOTAMC / NOTAMR retirent les NOTAM visés. */
+  const importNotamText = async (text: string): Promise<string | null> => {
     const parsed = parseNotams(text);
     if (parsed.length === 0) return t(lang, "notam.unreadable");
-    await addNotams(parsed, source);
+    const have = notamRef.current;
+    await putNotams(buildSet(have?.parts ?? [], mergeNotams(manualOf(have), parsed), Date.now()));
     return null;
-  };
-  const fetchNotamApi = async (key: string): Promise<string | null> => {
-    if (!route || route.points.length === 0) return t(lang, "notam.needRoute");
-    const places = new Set<string>(FRENCH_FIRS);
-    for (const pt of route.points) { const i = icaoAt(pt.position, aptSet?.items ?? []); if (i) places.add(i); }
-    try {
-      const items = await fetchIcaoNotams([...places], key);
-      if (items.length === 0) return t(lang, "notam.apiEmpty");
-      await addNotams(items, "API ICAO");
-      return null;
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
-    }
   };
   /** « Direct » sur un point de la route affichée : route active = point visé ; aperçu = direct libre vers ce point (la route suivie ne change pas). */
   const pickRoutePoint = (i: number) => {
@@ -1011,11 +1006,26 @@ export function App() {
     const st = ac.active?.stations.find((x) => x.kind === "fuel");
     if (ac.active && st) ac.setLoads(ac.active.id, { ...ac.loads, [st.id]: liters });
   };
-  /** Fenêtre de vol (départ prévu, ou maintenant ; durée = distance / vitesse propre, sinon 3 h) pour filtrer les NOTAM. */
-  const flightWindow = (r: RouteRecord): { startMs: number; endMs: number } => {
-    const startMs = r.departureMs ?? Date.now();
-    const m = r.points.reduce((acc, pt, i, arr) => (i === 0 ? 0 : acc + distance((arr[i - 1] as typeof pt).position, pt.position)), 0);
+  /** Fenêtre de vol (départ prévu, ou maintenant s'il est absent ou passé ; durée = distance / vitesse propre, sinon 3 h) pour filtrer les NOTAM. */
+  const flightWindow = (r: RouteRecord | null, nowMs: number): { startMs: number; endMs: number } => {
+    const { startMs } = wxStart(r?.departureMs ?? null, nowMs);
+    const m = (r?.points ?? []).reduce((acc, pt, i, arr) => (i === 0 ? 0 : acc + distance((arr[i - 1] as typeof pt).position, pt.position)), 0);
     return { startMs, endMs: startMs + (perf.tasMps ? Math.max(1, m) / perf.tasMps : 3 * 3600) * 1000 };
+  };
+  /** Date et manques des NOTAM du vol, pour le dossier PDF. */
+  const notamNote = (r: RouteRecord): string => {
+    const icaos = r.points.map((x) => icaoAt(x.position, aptSet?.items ?? [])).filter((x): x is string => x !== null);
+    const cov = notamCoverage(notamSet, icaos);
+    const fr = lang === "fr";
+    if (cov.atMs === null) return fr ? "Seulement des NOTAM ajoutés à la main : liste incomplète." : "Only NOTAM added by hand: incomplete list.";
+    const gaps = [...cov.missing, ...(cov.noRegion ? [fr ? "route" : "en route"] : [])];
+    const late = cov.toMs !== null && flightWindow(r, Date.now()).endMs > cov.toMs;
+    return [
+      `${fr ? "Reçus le" : "Received"} ${new Date(cov.atMs).toISOString().slice(0, 16).replace("T", " ")}Z (${fr ? "il y a " : ""}${notamAge(cov.atMs, Date.now())}${fr ? "" : " ago"}).`,
+      !aptSet ? (fr ? "Terrains non téléchargés : NOTAM du départ et de l'arrivée NON MONTRÉS." : "Airfields not downloaded: departure and arrival NOTAM NOT SHOWN.") : "",
+      gaps.length > 0 ? `${fr ? "NON REÇUS" : "NOT RECEIVED"} : ${gaps.join(", ")}.` : "",
+      late ? (fr ? "Le vol dépasse la période reçue : à actualiser." : "The flight is beyond the period received: refresh.") : "",
+    ].filter(Boolean).join(" ");
   };
   const makeDossier = async () => {
     if (!route) return;
@@ -1030,7 +1040,8 @@ export function App() {
       const bytes = await buildDossier({
         lang, prefs, nowMs: Date.now(), route, navLog, aircraft: ac.active, loads: ac.loads, fuel: fuelSheet,
         crossed, hasAeroData: aspSet !== null, metars, tafs,
-        notams: notamSet ? notamsForFlight(notamSet.items, route.points, aptSet?.items ?? [], flightWindow(route)) : null,
+        notams: notamSet ? notamsForFlight(notamSet.items, route.points, aptSet?.items ?? [], flightWindow(route, Date.now())) : null,
+        notamNote: notamSet ? notamNote(route) : null,
       });
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");
@@ -1545,7 +1556,7 @@ export function App() {
             tafs={tafSet?.items ?? []}
             docs={docs.list}
             notams={notamsAtAirfield(notamSet?.items ?? [], adInfo.icao, now)}
-            notamReceivedMs={notamSet?.importedAtMs ?? null}
+            notamSet={notamSet}
             onDirect={() => { pickAirfield(adInfo); setAdInfo(null); }}
             onOpenDoc={(id) => { setOpenDocId(id); setAdInfo(null); open("docs"); }}
             onClose={() => setAdInfo(null)}
@@ -1901,7 +1912,6 @@ export function App() {
                   nowMs={now}
                   stats={{ lastMsgMs: link.decoder.lastMsgMs, messages: link.decoder.messages, badCrc: link.decoder.badCrc, flarmRx: link.decoder.flarmRx, targets: trafficView.length }}
                 />
-                <NotamKeyPanel lang={lang} />
                   </>
                 )}
                 {tab === 3 && <BackupPanel lang={lang} />}
@@ -2041,24 +2051,21 @@ export function App() {
                 onFillAltitudes={fillAltitudes}
               />
             ) : screen === "nav" && tab === 4 ? (
-              (() => {
-                const startMs = route?.departureMs ?? now;
-                const km = route && perf.tasMps ? Math.max(1, route.points.reduce((acc, pt, i, arr) => (i === 0 ? 0 : acc + distance((arr[i - 1] as typeof pt).position, pt.position)), 0)) / perf.tasMps : 3 * 3600;
-                return (
-                  <NotamTab
-                    lang={lang}
-                    route={route}
-                    airfields={aptSet?.items ?? []}
-                    airspaces={aspSet?.items ?? []}
-                    set={notamSet}
-                    nowMs={now}
-                    window={{ startMs, endMs: startMs + km * 1000 }}
-                    onImportText={importNotamText}
-                    onFetchApi={fetchNotamApi}
-                    onClear={() => { setNotamSet(null); void deleteNotams().catch(() => undefined); }}
-                  />
-                );
-              })()
+              <NotamTab
+                lang={lang}
+                route={route}
+                airfields={aptSet?.items ?? []}
+                set={notamSet}
+                nowMs={now}
+                window={flightWindow(route, now)}
+                busy={notamRelay.busy || !notamReady}
+                failed={notamRelay.failed}
+                onRefresh={notamRelay.refresh}
+                onOpenData={() => open("data")}
+                onDrawRoute={() => { open(wide ? "nav" : "map"); setEditMode(true); }}
+                onImportText={importNotamText}
+                onClearManual={() => { const parts = notamRef.current?.parts ?? []; void putNotams(parts.length > 0 ? buildSet(parts, [], Date.now()) : null); }}
+              />
             ) : screen === "wx" && tab === 1 ? (
               <WindsTab
                 lang={lang}

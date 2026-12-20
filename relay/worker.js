@@ -1,7 +1,10 @@
 /**
- * Relais météo (Cloudflare Worker, offre gratuite) : METAR, TAF et SIGMET d'aviationweather.gov, avec l'en-tête CORS que ce site n'envoie pas.
+ * Relais (Cloudflare Worker, offre gratuite), avec l'en-tête CORS que ces sites n'envoient pas :
+ *  - `/` : METAR, TAF et SIGMET d'aviationweather.gov ;
+ *  - `/notam/fir` et `/notam/ad?c=LFAA,LFAB…` : NOTAM français de SOFIA-Briefing (DGAC, Licence Ouverte 2.0), réponse transmise telle quelle.
  *
- * - Une seule adresse, sans paramètre : le relais ne peut servir à rien d'autre que cette météo.
+ * - Adresses fixes : le relais ne peut servir à rien d'autre. Seul paramètre : des codes de terrains français. L'app demande toujours
+ *   TOUS les terrains, jamais ceux du vol.
  * - Il ne reçoit, ne garde et ne transmet rien sur l'utilisateur (ni position, ni route, ni identifiant).
  * - Chaque partie porte l'heure où elle a VRAIMENT été téléchargée : l'app affiche l'âge exact, même si le relais ressert une copie.
  */
@@ -23,6 +26,18 @@ const SOURCES = {
 /** La source demande de ne pas l'appeler trop souvent : une copie de moins de 5 min est resservie. */
 export const FRESH_MS = 5 * 60_000;
 const TIMEOUT_MS = 20_000;
+
+/** SOFIA-Briefing : même demande que le formulaire public du site, sans compte. Interface non documentée : elle peut changer. */
+const SOFIA = "https://sofia-briefing.aviation-civile.gouv.fr/sofia";
+const FIRS = ["LFFF", "LFEE", "LFBB", "LFMM", "LFRR"];
+/** Une copie de moins de 10 min est resservie. */
+export const NOTAM_FRESH_MS = 10 * 60_000;
+/** SOFIA refuse 200 terrains d'un coup ; 150 passent. */
+export const MAX_FIELDS = 150;
+/** Durée couverte (HHMM) : 72 h, le maximum constaté est sous 99 h. */
+const NOTAM_DURATION = "7200";
+const NOTAM_TIMEOUT_MS = 60_000;
+const KEPT_NOTAMS = 8;
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS", "access-control-max-age": "86400" };
 const json = (body, status = 200) => new Response(body, { status, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -55,10 +70,56 @@ export function createRelay({ fetchFn = (...a) => fetch(...a), now = () => Date.
     }
   }
 
+  /** Copies des réponses NOTAM : demande → { at, body }. */
+  const notams = new Map();
+
+  function notamForm(path, url) {
+    const form = new URLSearchParams({ valid_from: `${new Date(now()).toISOString().slice(0, 19)}Z`, duration: NOTAM_DURATION, traffic: "V" });
+    if (path === "/notam/fir") {
+      form.set(":operation", "postAreaPibRequest");
+      form.set("fl_lower", "0");
+      form.set("fl_upper", "195");
+      for (const f of FIRS) form.append("fir[]", f);
+      return { key: "fir", form };
+    }
+    const codes = [...new Set((url.searchParams.get("c") ?? "").split(","))].sort();
+    if (codes.length > MAX_FIELDS || !codes.every((c) => /^LF[A-Z]{2}$/.test(c))) return null;
+    form.set(":operation", "postAeroPibRequest");
+    for (const c of codes) form.append("aero[]", c);
+    return { key: codes.join(), form };
+  }
+
+  /** La réponse est transmise sans être relue (offre gratuite : 10 ms de calcul) ; la date de SOFIA est dedans et l'app vérifie le contenu. */
+  async function notam(path, url) {
+    const q = notamForm(path, url);
+    if (!q) return json('{"error":"codes de terrains non valides"}', 400);
+    const send = (body) => new Response(body, { headers: { ...CORS, "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    const have = notams.get(q.key);
+    if (have && now() - have.at < NOTAM_FRESH_MS) return send(have.body);
+    try {
+      const at = now();
+      // Langue explicite : SOFIA répond 500 à « accept-language: * », que certains moteurs ajoutent tout seuls.
+      const res = await fetchFn(SOFIA, { method: "POST", body: q.form, headers: { "user-agent": "notam-relay/1.0", "accept-language": "fr" }, signal: AbortSignal.timeout(NOTAM_TIMEOUT_MS) });
+      // 400 = un code inconnu fait refuser tout le lot : l'app redemande alors en plus petits lots.
+      if (res.status === 400) return json('{"error":"demande refusée par SOFIA"}', 422);
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      const body = await res.arrayBuffer();
+      if (!/id="Message">\s*\{/.test(new TextDecoder().decode(body.slice(0, 2000)))) throw new Error("réponse inattendue");
+      notams.delete(q.key);
+      notams.set(q.key, { at, body });
+      if (notams.size > KEPT_NOTAMS) notams.delete(notams.keys().next().value);
+      return send(body);
+    } catch {
+      return have ? send(have.body) : json('{"error":"source indisponible"}', 502);
+    }
+  }
+
   return async function handle(request) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method !== "GET") return json('{"error":"GET seulement"}', 405);
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path === "/notam/fir" || path === "/notam/ad") return notam(path, url);
     if (path !== "/" && path !== "/weather") return json('{"error":"adresse inconnue"}', 404);
     const names = Object.keys(SOURCES);
     const parts = await Promise.all(names.map(part));

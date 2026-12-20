@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRelay, FRESH_MS } from "./worker.js";
+import { createRelay, FRESH_MS, MAX_FIELDS, NOTAM_FRESH_MS } from "./worker.js";
 
 const req = (path = "/", method = "GET") => new Request(`https://relais.test${path}`, { method });
 const setup = () => {
@@ -72,4 +72,51 @@ test("le TAF précédent complète le dernier ; son absence ne bloque rien", asy
   s.t += FRESH_MS;
   s.answer = (u) => (u.includes("date=") ? new Response(null, { status: 500 }) : new Response('[{"n":"dernier"}]'));
   assert.deepEqual((await (await s.handle(req())).json()).parts.taf.data, [{ n: "dernier" }]);
+});
+
+const SOFIA_OK = '<td><div id="Message">{&quot;listnotams&quot;:{}}</div></td>';
+const notamSetup = () => {
+  const s = { t: Date.parse("2026-12-20T15:40:00Z"), calls: [], answer: () => new Response(SOFIA_OK) };
+  s.handle = createRelay({ now: () => s.t, fetchFn: async (u, o) => { s.calls.push({ u, form: new URLSearchParams(o.body), headers: o.headers }); return s.answer(); } });
+  return s;
+};
+
+test("NOTAM des régions : demande fixe, réponse transmise telle quelle, copie de 10 min", async () => {
+  const s = notamSetup();
+  const r = await s.handle(req("/notam/fir"));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("access-control-allow-origin"), "*");
+  assert.equal(await r.text(), SOFIA_OK);
+  assert.equal(s.calls[0].u, "https://sofia-briefing.aviation-civile.gouv.fr/sofia");
+  assert.deepEqual(s.calls[0].form.getAll("fir[]"), ["LFFF", "LFEE", "LFBB", "LFMM", "LFRR"]);
+  assert.equal(s.calls[0].headers["accept-language"], "fr");
+  assert.equal(s.calls[0].form.get("valid_from"), "2026-12-20T15:40:00Z");
+  s.t += NOTAM_FRESH_MS - 1;
+  await s.handle(req("/notam/fir"));
+  assert.equal(s.calls.length, 1);
+  s.t += 1;
+  s.answer = () => new Response("panne", { status: 500 });
+  assert.equal(await (await s.handle(req("/notam/fir"))).text(), SOFIA_OK);
+  assert.equal(s.calls.length, 2);
+});
+
+test("NOTAM des terrains : codes français seulement, lot limité, refus signalé", async () => {
+  const s = notamSetup();
+  assert.equal((await s.handle(req("/notam/ad?c=LFLN,LFHV,LFLN"))).status, 200);
+  assert.deepEqual(s.calls[0].form.getAll("aero[]"), ["LFHV", "LFLN"]);
+  const many = Array.from({ length: MAX_FIELDS + 1 }, (_, i) => `LF${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}`);
+  for (const c of ["", "LSGG", "LFHV,x", "LFHV&c=https://exemple.fr,", many.join()]) {
+    const status = (await s.handle(req(`/notam/ad?c=${c}`))).status;
+    assert.equal(status, c.startsWith("LFHV&") ? 200 : 400, c);
+  }
+  s.answer = () => new Response("No aerodromes found.", { status: 400 });
+  assert.equal((await s.handle(req("/notam/ad?c=LFZZ"))).status, 422);
+});
+
+test("NOTAM : une page d'erreur en 200 n'est jamais gardée", async () => {
+  const s = notamSetup();
+  s.answer = () => new Response("<html>maintenance</html>");
+  assert.equal((await s.handle(req("/notam/fir"))).status, 502);
+  s.answer = () => new Response(SOFIA_OK);
+  assert.equal((await s.handle(req("/notam/fir"))).status, 200);
 });

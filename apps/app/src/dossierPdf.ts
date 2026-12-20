@@ -8,7 +8,7 @@ import {
   computeBalance, isDroneZone, formatAngle, formatDuration, formatQuantity, planFuel, unitLabel, validateAircraft,
   type Aircraft, type Loads, type Metar, type NavLog, type RouteHit, type Taf, type UnitPrefs,
 } from "@lim/core";
-import { notamSubject, type NotamRole, type RelevantNotam } from "./notam";
+import { notamTitle, type NotamRole, type RelevantNotam } from "./notam";
 import type { RouteRecord } from "./routeEdit";
 import { formatFuel, type FuelSheet } from "./fuel";
 import type { Lang } from "./i18n";
@@ -30,8 +30,10 @@ export interface DossierInput {
   /** Messages météo des stations proches de la route, dans l'ordre de rencontre. */
   readonly metars: readonly Metar[];
   readonly tafs: readonly Taf[];
-  /** NOTAM pertinents pour ce vol (déjà filtrés par `notamsForFlight`), ou null si aucun jeu de NOTAM n'est importé. */
+  /** NOTAM pertinents pour ce vol (déjà filtrés par `notamsForFlight`), ou null si aucun NOTAM n'a été reçu. */
   readonly notams?: readonly RelevantNotam[] | null;
+  /** Date de réception et terrains non reçus. */
+  readonly notamNote?: string | null;
 }
 
 const TXT = {
@@ -53,9 +55,9 @@ const TXT = {
     airspaceNote: "Source openAIP (non officielle). Vérifier dans l'AIP, les SUP AIP et les NOTAM.",
     weather: "Météo près de la route", noWx: "Aucun METAR/TAF importé près de la route.", metar: "METAR", taf: "TAF",
     wxNote: "Aide à la préparation, non officielle : briefing officiel Météo-France / SOFIA, NOTAM au SIA.",
-    notamTitle: "NOTAM pertinents", notamWarn: "Extrait des NOTAM importés par l'utilisateur (non officiel) : il ne remplace pas le briefing officiel (SIA : NOTAMWEB, SOFIA).",
-    noNotamSet: "Aucun NOTAM importé : section non renseignée.", noNotam: "Aucun NOTAM importé ne concerne ce vol (départ, arrivée, étapes, dégagements, couloir de 10 NM, pendant l'horaire du vol).",
-    role: { dep: "Départ", arr: "Arrivée", via: "Étapes", alt: "Dégagements probables", route: "Sur la route", other: "Autres" } as Record<NotamRole, string>, perm: "permanent",
+    notamTitle: "NOTAM pertinents", notamWarn: "Extrait des NOTAM de SOFIA-Briefing (DGAC), titres ajoutés par l'app : il ne remplace pas le briefing officiel (SIA : NOTAMWEB, SOFIA).",
+    noNotamSet: "Aucun NOTAM reçu : section non renseignée.", noNotam: "Aucun NOTAM reçu ne concerne ce vol (départ, arrivée, étapes, dégagements, couloir de 10 NM, pendant l'horaire du vol).",
+    role: { dep: "Départ", arr: "Arrivée", via: "Étapes", alt: "Dégagements probables", route: "Sur la route", wide: "Zones très étendues ou au-dessus du FL 115", other: "Autres" } as Record<NotamRole, string>, perm: "permanent",
     page: "Page", cruise: "Croisière",
   },
   en: {
@@ -76,9 +78,9 @@ const TXT = {
     airspaceNote: "Source openAIP (unofficial). Check AIP, AIP SUP and NOTAM.",
     weather: "Weather near the route", noWx: "No METAR/TAF imported near the route.", metar: "METAR", taf: "TAF",
     wxNote: "Planning aid, unofficial: official briefing via Météo-France / SOFIA, NOTAM from SIA.",
-    notamTitle: "Relevant NOTAM", notamWarn: "Extract of the NOTAM imported by the user (unofficial): it does not replace the official briefing (SIA: NOTAMWEB, SOFIA).",
-    noNotamSet: "No NOTAM imported: section not filled.", noNotam: "No imported NOTAM concerns this flight (departure, arrival, stops, alternates, 10 NM corridor, during the flight window).",
-    role: { dep: "Departure", arr: "Arrival", via: "Stops", alt: "Likely alternates", route: "En route", other: "Other" } as Record<NotamRole, string>, perm: "permanent",
+    notamTitle: "Relevant NOTAM", notamWarn: "Extract of the NOTAM from SOFIA-Briefing (DGAC), titles added by the app: it does not replace the official briefing (SIA: NOTAMWEB, SOFIA).",
+    noNotamSet: "No NOTAM received: section not filled.", noNotam: "No NOTAM received concerns this flight (departure, arrival, stops, alternates, 10 NM corridor, during the flight window).",
+    role: { dep: "Departure", arr: "Arrival", via: "Stops", alt: "Likely alternates", route: "En route", wide: "Very large areas or above FL 115", other: "Other" } as Record<NotamRole, string>, perm: "permanent",
     page: "Page", cruise: "Cruise",
   },
 } as const;
@@ -358,6 +360,7 @@ export async function buildDossier(inp: DossierInput): Promise<Uint8Array> {
   // NOTAM pertinents (jeu importé par l'utilisateur, filtré par rôle et fenêtre de vol)
   w.heading(L.notamTitle);
   w.text(L.notamWarn, { size: 8, color: BAD });
+  if (inp.notams != null && inp.notamNote) w.text(inp.notamNote, { font: bold, size: 9 });
   if (inp.notams == null) w.text(L.noNotamSet, { color: MUTED });
   else if (inp.notams.length === 0) w.text(L.noNotam, { color: MUTED });
   else {
@@ -366,7 +369,7 @@ export async function buildDossier(inp: DossierInput): Promise<Uint8Array> {
     for (const r of inp.notams) {
       if (r.role !== role) { role = r.role; w.text(L.role[r.role], { font: bold, color: NAVY, gap: 1 }); }
       const n = r.notam;
-      w.text(`${n.id} - ${n.locations.join(" ") || n.fir} - ${notamSubject(n.qcode)}`, { font: bold, size: 9, gap: 0 });
+      w.text(`${n.id} - ${n.locations.join(" ") || n.fir} - ${notamTitle(n.qcode, inp.lang)}`, { font: bold, size: 9, gap: 0 });
       const lim = n.lowerText || n.upperText ? ` - ${n.lowerText || "SFC"} -> ${n.upperText || "UNL"}` : "";
       w.text(`${n.fromMs !== null ? utc(n.fromMs) : "---"} -> ${n.toMs === null ? L.perm : utc(n.toMs)}${n.estimated ? " (EST)" : ""}${n.schedule ? ` - ${n.schedule}` : ""}${lim}`, { size: 8, color: MUTED, gap: 0 });
       w.text(n.text, { font: mono, size: 8, gap: 4 });

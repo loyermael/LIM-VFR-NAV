@@ -1,5 +1,6 @@
 /**
- * NOTAM : analyse du format OACI (Q, A à G), pertinence pour un vol (terrains, couloir de route, fenêtre de temps) et récupération par API.
+ * NOTAM : analyse du format OACI (Q, A à G), titres tirés du code Q et pertinence pour un vol (terrains, couloir de route, fenêtre de temps).
+ * Le chargement automatique (SOFIA-Briefing) est dans `notamSofia.ts`.
  * Les NOTAM de l'application ne remplacent JAMAIS le briefing officiel (SIA : NOTAMWEB, SOFIA) : source, date de réception et avertissement sont toujours affichés.
  */
 import { distance, type Airfield, type LatLon } from "@lim/core";
@@ -14,6 +15,8 @@ export interface Notam {
   readonly fir: string;
   /** Code Q complet, ex. « QMRLC » (sujet puis état). */
   readonly qcode: string;
+  /** Portée (ligne Q) : A = terrain, E = en route, W = zone ; « A » seul ne concerne que le terrain. */
+  readonly scope?: string;
   readonly lowerFl: number | null;
   readonly upperFl: number | null;
   /** Centre et rayon de la zone concernée (ligne Q), sinon null. */
@@ -33,12 +36,26 @@ export interface Notam {
   readonly raw: string;
 }
 
+/** Une demande à SOFIA (les régions, ou un lot de terrains) : elle garde SA date, même si les autres ont été renouvelées depuis. */
+export interface NotamPart {
+  readonly key: string;
+  /** Terrains couverts (vide pour les régions). */
+  readonly codes: readonly string[];
+  readonly atMs: number;
+  /** Fin de la période demandée : au-delà, des NOTAM peuvent manquer. */
+  readonly toMs: number;
+  readonly items: Notam[];
+}
+
 export interface NotamSet {
   readonly id: "notam";
   readonly importedAtMs: number;
-  /** D'où viennent les NOTAM : « texte » (importé par l'utilisateur) ou le nom du service interrogé. */
   readonly source: string;
+  /** Tous les NOTAM, sans doublon : ceux de `parts` et ceux de `manual`. */
   readonly items: Notam[];
+  readonly parts?: readonly NotamPart[];
+  /** Ajoutés à la main (secours). */
+  readonly manual?: readonly Notam[];
 }
 
 const yymmdd = (s: string): number | null => {
@@ -50,13 +67,14 @@ const yymmdd = (s: string): number | null => {
 };
 
 /** Ligne Q : « LFFF/QMRLC/IV/NBO/A/000/999/4509N00623E005 ». */
-function parseQ(q: string): { fir: string; qcode: string; lowerFl: number | null; upperFl: number | null; lat: number | null; lon: number | null; radiusNm: number | null } {
+function parseQ(q: string): { fir: string; qcode: string; scope: string; lowerFl: number | null; upperFl: number | null; lat: number | null; lon: number | null; radiusNm: number | null } {
   const p = q.split("/").map((x) => x.trim());
   const coord = /^(\d{2})(\d{2})([NS])(\d{3})(\d{2})([EW])(\d{3})?$/.exec(p[7] ?? "");
   const fl = (v: string | undefined) => (v !== undefined && /^\d{3}$/.test(v) ? Number(v) : null);
   return {
     fir: p[0] ?? "",
     qcode: p[1] ?? "",
+    scope: p[4] ?? "",
     lowerFl: fl(p[5]),
     upperFl: fl(p[6]),
     lat: coord ? (Number(coord[1]) + Number(coord[2]) / 60) * (coord[3] === "S" ? -1 : 1) : null,
@@ -93,7 +111,7 @@ export function parseNotams(text: string): Notam[] {
     const permanent = /^PERM/i.test(cRaw);
     const c = permanent ? null : yymmdd(cRaw.split(/\s+/)[0] ?? "");
     out.push({
-      id: s.id, kind: s.kind, replaces: s.replaces, fir: q.fir, qcode: q.qcode, lowerFl: q.lowerFl, upperFl: q.upperFl, lat: q.lat, lon: q.lon, radiusNm: q.radiusNm,
+      id: s.id, kind: s.kind, replaces: s.replaces, fir: q.fir, qcode: q.qcode, scope: q.scope, lowerFl: q.lowerFl, upperFl: q.upperFl, lat: q.lat, lon: q.lon, radiusNm: q.radiusNm,
       locations: fields["A"].split(/\s+/).filter((x) => /^[A-Z]{4}$/.test(x)),
       fromMs: b, toMs: c, estimated: /EST\s*$/i.test(cRaw), schedule: fields["D"] ?? "", text: (fields["E"] ?? "").replace(/\s+/g, " ").trim(),
       lowerText: fields["F"] ?? "", upperText: fields["G"] ?? "", raw,
@@ -111,23 +129,54 @@ export function mergeNotams(existing: readonly Notam[], incoming: readonly Notam
   return [...byId.values()].filter((n) => !gone.has(n.id) && n.kind !== "C");
 }
 
-/** Sujet du code Q (2e et 3e lettres) en clair, pour les cas courants ; sinon le code brut. */
-const SUBJECTS: Record<string, string> = {
-  MR: "Piste", MX: "Voie de circulation", MA: "Aire de mouvement", MN: "Aire de manœuvre", MS: "Aire de stationnement", MK: "Aire d'atterrissage",
-  FA: "Aérodrome", FF: "Sauvetage et incendie", FU: "Carburant", FC: "Service de la circulation", LA: "Balisage lumineux d'approche", LP: "Balisage PAPI/VASI",
-  LR: "Balisage de piste", LX: "Balisage de voie de circulation", OB: "Obstacle", OL: "Balisage d'obstacle", IC: "ILS", ID: "DME", NB: "NDB", NV: "VOR",
-  RD: "Zone dangereuse", RP: "Zone interdite", RR: "Zone réglementée", RT: "Zone réglementée temporaire", RA: "Réservation d'espace", RM: "Zone militaire",
-  WP: "Parachutage", WU: "Aéronefs sans pilote", WE: "Exercice", WF: "Feux d'artifice", WG: "Tir", WM: "Mise à feu", WD: "Démonstration", WA: "Meeting aérien",
-  WV: "Vol en formation", WL: "Activité aérienne", WB: "Vol acrobatique", WH: "Vol de ballon", AA: "Espace aérien", AC: "Zone de contrôle", AT: "Classe", CA: "Radio",
-  SA: "ATIS", SE: "Information de vol", SP: "Contrôle d'approche", SV: "VOLMET", GA: "GNSS", PA: "Procédure d'approche", PD: "Départ normalisé", PI: "Approche aux instruments",
-  XX: "Divers", GW: "Brouillage GNSS",
+/** Code Q, 2e et 3e lettres : de quoi parle le NOTAM (abréviations OACI, Doc 8400) : [français, anglais]. */
+const SUBJECTS: Record<string, readonly [string, string]> = {
+  MA: ["Aire de mouvement", "Movement area"], MB: ["Résistance de la chaussée", "Bearing strength"], MC: ["Prolongement dégagé", "Clearway"], MD: ["Distances déclarées", "Declared distances"], MG: ["Guidage au sol", "Taxi guidance"], MH: ["Brin d'arrêt", "Arresting gear"], MK: ["Parking", "Parking area"], MM: ["Marques au sol", "Markings"], MN: ["Aire de trafic", "Apron"], MO: ["Barre d'arrêt", "Stop bar"], MP: ["Poste de stationnement", "Aircraft stand"], MR: ["Piste", "Runway"], MS: ["Prolongement d'arrêt", "Stopway"], MT: ["Seuil de piste", "Threshold"], MU: ["Raquette de piste", "Turning bay"], MW: ["Bande ou accotement", "Strip or shoulder"], MX: ["Voie de circulation", "Taxiway"], MY: ["Sortie rapide de piste", "Rapid exit taxiway"],
+  FA: ["Aérodrome", "Aerodrome"], FC: ["Mesure du plafond", "Ceilometer"], FD: ["Guidage au poste", "Docking system"], FF: ["Pompiers", "Fire fighting"], FG: ["Contrôle au sol", "Ground control"], FH: ["Aire pour hélicoptères", "Helicopter area"], FI: ["Dégivrage", "De-icing"], FJ: ["Huile", "Oil"], FL: ["Indicateur d'atterrissage", "Landing direction indicator"], FM: ["Service météo", "Met service"], FP: ["Hélistation", "Heliport"], FS: ["Déneigement", "Snow removal"], FT: ["Mesure de visibilité", "Transmissometer"], FU: ["Carburant", "Fuel"], FW: ["Manche à air", "Wind indicator"], FZ: ["Douane", "Customs"],
+  LA: ["Balisage d'approche", "Approach lights"], LB: ["Phare d'aérodrome", "Aerodrome beacon"], LC: ["Balisage d'axe de piste", "Centre line lights"], LE: ["Balisage de bord de piste", "Runway edge lights"], LF: ["Feux à éclats", "Sequenced flashing lights"], LG: ["Balisage télécommandé", "Pilot-controlled lighting"], LI: ["Feux d'extrémité de piste", "Runway end lights"], LP: ["PAPI", "PAPI"], LR: ["Balisage lumineux", "Lighting"], LT: ["Feux de seuil", "Threshold lights"], LV: ["VASIS", "VASIS"], LW: ["Balisage d'hélistation", "Heliport lighting"], LX: ["Balisage d'axe de circulation", "Taxiway centre line lights"], LY: ["Balisage de bord de circulation", "Taxiway edge lights"], LZ: ["Feux de zone de toucher", "Touchdown zone lights"],
+  IC: ["ILS", "ILS"], ID: ["DME de l'ILS", "ILS DME"], IG: ["Plan de descente ILS", "Glide path"], IL: ["Localizer", "Localizer"], IN: ["Localizer", "Localizer"], IS: ["ILS cat. I", "ILS cat. I"], IT: ["ILS cat. II", "ILS cat. II"], IU: ["ILS cat. III", "ILS cat. III"],
+  NA: ["Moyens de radionavigation", "Radio navigation"], NB: ["NDB", "NDB"], ND: ["DME", "DME"], NL: ["Radiobalise", "Locator"], NM: ["VOR/DME", "VOR/DME"], NN: ["TACAN", "TACAN"], NT: ["VORTAC", "VORTAC"], NV: ["VOR", "VOR"], NX: ["Gonio (VDF)", "Direction finder"],
+  CA: ["Fréquence radio", "Radio frequency"], CE: ["Radar en route", "En-route radar"], CR: ["Radar", "Radar"], CS: ["Radar secondaire", "Secondary radar"], CT: ["Radar d'approche", "Approach radar"],
+  AA: ["Altitude minimale", "Minimum altitude"], AC: ["CTR", "CTR"], AD: ["ADIZ", "ADIZ"], AE: ["CTA", "CTA"], AF: ["Région d'information de vol", "Flight information region"], AL: ["Niveau minimal", "Minimum flight level"], AN: ["Route RNAV", "RNAV route"], AP: ["Point de report", "Reporting point"], AR: ["Route aérienne", "ATS route"], AT: ["TMA", "TMA"], AX: ["Point d'intersection", "Intersection"], AZ: ["Zone d'aérodrome", "Aerodrome traffic zone"],
+  SA: ["ATIS", "ATIS"], SB: ["Bureau de piste", "ARO"], SC: ["Centre de contrôle", "Area control centre"], SE: ["Information de vol (SIV)", "Flight information service"], SF: ["AFIS", "AFIS"], SL: ["Régulation du trafic", "Flow control"], SP: ["Contrôle d'approche", "Approach control"], SS: ["Station d'information", "Flight service station"], ST: ["Tour de contrôle", "Control tower"], SV: ["VOLMET", "VOLMET"],
+  PA: ["Arrivée aux instruments", "STAR"], PB: ["Arrivée VFR", "VFR arrival"], PD: ["Départ aux instruments", "SID"], PE: ["Départ VFR", "VFR departure"], PF: ["Régulation du trafic", "Flow control"], PH: ["Attente", "Holding"], PI: ["Approche aux instruments", "Instrument approach"], PK: ["Approche à vue", "VFR approach"], PL: ["Plan de vol", "Flight plan"], PM: ["Minima d'aérodrome", "Aerodrome minima"], PN: ["Procédure antibruit", "Noise procedure"], PR: ["Panne radio", "Radio failure"], PT: ["Altitude de transition", "Transition altitude"], PU: ["Approche interrompue", "Missed approach"],
+  RA: ["Réservation d'espace", "Airspace reservation"], RD: ["Zone dangereuse", "Danger area"], RM: ["Zone militaire", "Military area"], RO: ["Survol", "Overflight"], RP: ["Zone interdite", "Prohibited area"], RR: ["Zone réglementée", "Restricted area"], RT: ["Zone réglementée temporaire", "Temporary restricted area"],
+  WA: ["Meeting aérien", "Air display"], WB: ["Voltige", "Aerobatics"], WC: ["Ballon captif ou cerf-volant", "Captive balloon or kite"], WD: ["Destruction d'explosifs", "Demolition of explosives"], WE: ["Exercices", "Exercises"], WF: ["Ravitaillement en vol", "Air refuelling"], WG: ["Vol à voile, treuil", "Glider flying, winch"], WH: ["Tirs de mine", "Blasting"], WJ: ["Remorquage", "Towing"], WL: ["Lâcher de ballons", "Free balloons"], WM: ["Tirs", "Firing"], WO: ["Laser ou lumières", "Laser or lights"], WP: ["Parachutage, parapente", "Parachuting, paragliding"], WS: ["Rejet de gaz", "Gas release"], WT: ["Vols en nombre", "Mass movement"], WU: ["Drones", "Drones"], WV: ["Vol en formation", "Formation flight"], WY: ["Relevés aériens", "Aerial survey"], WZ: ["Aéromodélisme", "Model flying"],
+  OA: ["Information aéronautique", "Aeronautical information"], OB: ["Obstacle", "Obstacle"], OE: ["Conditions d'entrée", "Entry requirements"], OL: ["Balisage d'obstacle", "Obstacle lights"], OR: ["Secours (RCC)", "Rescue centre"], GA: ["GNSS sur le terrain", "GNSS at airfield"], GW: ["GNSS dans la zone", "GNSS in area"], XX: ["Divers", "Other"],
 };
-export function notamSubject(qcode: string): string {
-  const k = qcode.slice(1, 3);
-  return SUBJECTS[k] ?? qcode;
+/** Code Q, 4e et 5e lettres : ce qui se passe. */
+const STATES: Record<string, readonly [string, string]> = {
+  AC: ["retrait pour maintenance", "withdrawn for maintenance"], AH: ["horaires", "hours"], AK: ["retour à la normale", "back to normal"], AO: ["en service", "operational"], AP: ["autorisation préalable", "prior permission"], AR: ["sur demande", "on request"], AS: ["hors service", "unserviceable"], AU: ["non disponible", "not available"], AW: ["retrait définitif", "withdrawn"],
+  CA: ["activation", "activated"], CC: ["terminé", "completed"], CD: ["désactivation", "deactivated"], CE: ["mise en place", "erected"], CF: ["changement de fréquence", "frequency changed"], CG: ["niveau réduit", "downgraded"], CH: ["modification", "changed"], CI: ["changement d'indicatif", "identification changed"], CL: ["nouvelle orientation", "realigned"], CM: ["déplacement", "displaced"], CN: ["annulation", "cancelled"], CR: ["remplacement provisoire", "temporarily replaced"], CS: ["installation", "installed"], CT: ["en essai, ne pas utiliser", "on test, do not use"],
+  HW: ["travaux", "work in progress"], HX: ["oiseaux", "birds"],
+  LB: ["réservé aux avions basés", "based aircraft only"], LC: ["fermeture", "closed"], LD: ["dangereux", "unsafe"], LI: ["fermeture à l'IFR", "closed to IFR"], LN: ["fermeture de nuit", "closed at night"], LP: ["interdiction", "prohibited"], LS: ["interruptions possibles", "subject to interruption"], LT: ["restriction", "limited"], LV: ["restriction VFR", "VFR restriction"], LW: ["activité prévue", "will take place"], LX: ["prudence", "caution"],
+  TT: ["supplément à l'AIP", "AIP supplement"], XX: ["information", "information"],
+};
+type NotamLang = "fr" | "en";
+/** Sujet en clair ; code inconnu : le code brut, jamais une supposition. */
+export function notamSubject(qcode: string, lang: NotamLang = "fr"): string {
+  return SUBJECTS[qcode.slice(1, 3)]?.[lang === "fr" ? 0 : 1] ?? qcode;
+}
+/** Titre ajouté par l'app : sujet et état du code officiel. Le texte du NOTAM, lui, n'est jamais modifié. */
+export function notamTitle(qcode: string, lang: NotamLang = "fr"): string {
+  // « Fréquence radio : changement », sans répéter « fréquence ».
+  const code = qcode.slice(1) === "CACF" ? "CH" : qcode.slice(3, 5);
+  const state = STATES[code]?.[lang === "fr" ? 0 : 1];
+  return `${notamSubject(qcode, lang)}${state ? `${lang === "fr" ? " :" : ":"} ${state}` : ""}`;
 }
 
-export type NotamRole = "dep" | "arr" | "via" | "alt" | "route" | "other";
+const CLOSED = ["LC", "LV", "LN", "LP", "LD"];
+/** À lire en premier : piste ou terrain limité ou fermé, zones, carburant ou service absent, fréquence changée. Simple ordre de lecture : tous restent affichés. */
+export function notamFirst(n: Pick<Notam, "qcode">): boolean {
+  const sub = n.qcode.slice(1, 3), state = n.qcode.slice(3, 5);
+  if (["RT", "RR", "RP", "RD", "RO"].includes(sub)) return !["CD", "CN"].includes(state);
+  if (["MR", "FA", "MA", "AF"].includes(sub)) return [...CLOSED, "LT", "LB", "AP"].includes(state);
+  if (sub === "FU") return ["AU", "LT", "LC"].includes(state);
+  if (["ST", "SF", "SE", "SP"].includes(sub)) return ["AU", "AS", "LC", "LT", "CF"].includes(state);
+  return sub === "CA" && ["CF", "AS", "CR"].includes(state);
+}
+
+export type NotamRole = "dep" | "arr" | "via" | "alt" | "route" | "wide" | "other";
 export interface RelevantNotam { readonly notam: Notam; readonly role: NotamRole; readonly during: boolean }
 
 /** Distance (m) d'un point à une route (polyligne échantillonnée tous les 4 km). */
@@ -183,6 +232,7 @@ export function likelyAlternates(route: readonly { position: LatLon }[], airfiel
 /**
  * NOTAM utiles pour un vol, classés : terrain de départ, d'arrivée, autres points de la route posés sur un terrain, terrains de dégagement
  * probables, puis dangers sur la route (grue, zone temporaire, drones, parachutage…) dont la zone (ligne Q) touche un couloir de 10 NM.
+ * « wide » : touche aussi la route, mais très étendu (rayon de plus de 75 NM) ou seulement à partir du FL 115 (JUGÉ) : montré à part.
  * Seuls les NOTAM valides pendant la fenêtre [startMs, endMs] sont gardés.
  */
 export function notamsForFlight(
@@ -206,14 +256,13 @@ export function notamsForFlight(
     else if (arr && n.locations.includes(arr)) role = "arr";
     else if (n.locations.some((l) => via.has(l))) role = "via";
     else if (n.locations.some((l) => alts.has(l))) role = "alt";
-    else if (n.lat !== null && n.lon !== null && pts.length > 0) {
+    else if (n.scope !== "A" && n.lat !== null && n.lon !== null && pts.length > 0) {
       const radiusM = (n.radiusNm ?? 0) * 1852;
-      // zone très étendue (rayon 999 NM = toute la FIR) : on ne la rattache pas à la route par la géométrie
-      if (radiusM < 300 * 1852 && distanceToRoute({ lat: n.lat, lon: n.lon }, pts) <= radiusM + corridorNm * 1852) role = "route";
+      if (distanceToRoute({ lat: n.lat, lon: n.lon }, pts) <= radiusM + corridorNm * 1852) role = (n.radiusNm ?? 0) > 75 || (n.lowerFl ?? 0) >= 115 ? "wide" : "route";
     }
     if (role) out.push({ notam: n, role, during });
   }
-  const order: Record<NotamRole, number> = { dep: 0, arr: 1, via: 2, alt: 3, route: 4, other: 5 };
+  const order: Record<NotamRole, number> = { dep: 0, arr: 1, via: 2, alt: 3, route: 4, wide: 5, other: 6 };
   return out.sort((a, b) => order[a.role] - order[b.role] || a.notam.locations.join().localeCompare(b.notam.locations.join()) || a.notam.id.localeCompare(b.notam.id));
 }
 
@@ -228,34 +277,3 @@ export const loadNotams = (): Promise<NotamSet | null> =>
   tx("weather", "readonly", (s) => s.get("notam") as IDBRequest<NotamSet | undefined>).then((x) => x ?? null);
 export const saveNotams = (set: NotamSet): Promise<IDBValidKey> => tx("weather", "readwrite", (s) => s.put(set));
 export const deleteNotams = (): Promise<undefined> => tx("weather", "readwrite", (s) => s.delete("notam"));
-
-// ---- API (clé personnelle) — service ICAO « API Data Service » (non testé avec une vraie clé)
-export const ICAO_NOTAM_URL = "https://applications.icao.int/dataservices/api/notams-realtime-list";
-/** Les cinq FIR métropolitaines (NOTAM valables sur toute une région). */
-export const FRENCH_FIRS = ["LFFF", "LFEE", "LFBB", "LFMM", "LFRR"] as const;
-
-/** Réponse de l'API : un tableau d'objets dont le champ `all` (ou `message`) contient le NOTAM complet au format OACI. */
-export function notamsFromApi(json: unknown): Notam[] {
-  if (!Array.isArray(json)) throw new Error("réponse inattendue du service");
-  const texts: string[] = [];
-  for (const o of json) {
-    if (typeof o !== "object" || o === null) continue;
-    const r = o as Record<string, unknown>;
-    const full = typeof r["all"] === "string" ? r["all"] : typeof r["message"] === "string" ? r["message"] : "";
-    if (full) texts.push(full);
-  }
-  return parseNotams(texts.join("\n\n"));
-}
-
-export async function fetchIcaoNotams(locations: readonly string[], apiKey: string, fetchFn: typeof fetch = (...a) => fetch(...a)): Promise<Notam[]> {
-  const url = `${ICAO_NOTAM_URL}?api_key=${encodeURIComponent(apiKey)}&format=json&criticality=&locations=${locations.join(",")}`;
-  let res: Response;
-  try {
-    res = await fetchFn(url, { signal: AbortSignal.timeout(30_000) });
-  } catch {
-    throw new Error("Service injoignable : réseau coupé, ou service qui refuse les appels depuis l'application.");
-  }
-  if (res.status === 401 || res.status === 403) throw new Error("Clé refusée par le service (vérifie-la).");
-  if (!res.ok) throw new Error(`Service indisponible (HTTP ${res.status}).`);
-  return notamsFromApi(await res.json());
-}

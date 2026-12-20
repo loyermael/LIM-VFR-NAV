@@ -97,11 +97,12 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **La réponse en haut** : Espaces, NOTAM, Météo, Carburant et Log commencent par un bloc `Answer` (icône, phrase en gros, une ligne, au plus une action).
 - **Jamais de fausse bonne nouvelle** : le vert seulement si tout est vérifié. Altitude manquante → « à vérifier » ou « à compléter » ; rien d'importé → « Aucun NOTAM importé » ; import sans NOTAM pour un terrain → « aucun dans l'import » ; METAR de plus de 90 min ou sans catégorie → pas de vert. La météo annonce le pire (TEMPO et PROB du TAF compris), jamais « VFR sur toute la route ».
 - **Météo** (maquette `apps/app/design-meteo.html`, calculs `apps/app/src/wxRoute.ts`) : trois onglets, Ma route / Vents / Terrains. Chaque terrain est jugé à l'heure où on y passe (log de nav, vent compris), 30 min avant et après incluses, avec TEMPO, PROB et évolutions BECMG. Mots : Correct / Limite / Mauvais (repères américains, pas les minima VFR français ; orage, grêle et givrant = Mauvais). Sans prévision, jamais « Correct ». Données de plus de 3 h : tout passe en « Trop ancien ». SIGMET montré seulement s'il touche la route. L'import à la main est dans Données > Fichiers.
+- **NOTAM** (maquette `apps/app/design-notam.html`, règles `docs/notam.md`) : chargés tout seuls. Une carte par lieu dans l'ordre du vol, une ligne par NOTAM : titre ajouté par l'app, texte officiel dessous. Ce qui manque est dit (non reçu, trop vieux, vol trop loin) ; au-delà de cinq par lieu, le reste est replié mais compté.
 - **Explications derrière un ⓘ** (`InfoTip`, bouton de 44 px). Une mise en garde importante garde aussi une trace hors du ⓘ.
 - **Source officielle** : une seule ligne en bas (`Source`), avec le lien. L'avertissement de démarrage a un bouton « Ne plus afficher » ; son texte reste dans Réglages › Affichage.
 - **Casse normale** pour les boutons, les titres et les noms. Capitales seulement pour les petits titres de section, les étiquettes et les en-têtes de tableau.
 - **Chasse fixe** pour les valeurs, codes, fréquences et heures. Les phrases : Plex Sans, 14 px au moins.
 - **Points de la route** (`PointList`) : poignée à glisser (ou flèches du clavier), nom sur toute la place, une colonne « Alt. », le reste dans « … ».
-- **Haut de page** à chaque changement d'écran ou d'onglet. Clé API NOTAM dans Réglages › Connexions.
+- **Haut de page** à chaque changement d'écran ou d'onglet.
 - **Crédit des cartes** : 6 s sur la carte au démarrage et au changement de fond (OpenStreetMap exige au moins 5 s), puis dans Calques › Sources des cartes. Pas de ⓘ permanent sur la carte.
 - **Avion** : la liste d'abord, sans onglets. Fiche et Centrage apparaissent quand un avion est ouvert ; son immatriculation est le titre et « Retour » ramène à la liste.

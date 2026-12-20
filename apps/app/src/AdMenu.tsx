@@ -1,8 +1,9 @@
 import { Button } from "./ui/Button";
 import { Icon, type IconName } from "./ui/Icon";
 import { Category } from "./WxTabs";
-import { NotamCard } from "./NotamTab";
-import type { Notam } from "./notam";
+import { NotamRow, fieldNote, notamAge } from "./NotamTab";
+import type { Notam, NotamSet } from "./notam";
+import { NOTAM_STALE_MS, notamCoverage } from "./notamSofia";
 import { distance, formatQuantity, latestMetarByStation, tafForTime, unitLabel, type Airfield, type LatLon, type Metar, type Taf, type UnitPrefs } from "@lim/core";
 import { airfieldDetails } from "./aeroGeo";
 import { t, type Key, type Lang } from "./i18n";
@@ -56,7 +57,7 @@ const nearest = <S extends { lat: number; lon: number }>(list: readonly S[], at:
   return best;
 };
 
-/** Fiche d'un terrain : essentiel d'abord (piste, fréquences), puis météo, NOTAM (non disponible) et VAC. */
+/** Fiche d'un terrain : essentiel d'abord (piste, fréquences), puis météo, NOTAM et VAC. */
 export function AdInfo(p: {
   lang: Lang;
   prefs: UnitPrefs;
@@ -66,9 +67,9 @@ export function AdInfo(p: {
   metars: readonly Metar[];
   tafs: readonly Taf[];
   docs: readonly DocRecord[];
-  /** NOTAM en vigueur sur ce terrain (déjà filtrés), et date de réception du dernier jeu de NOTAM (null = aucun reçu). */
+  /** NOTAM en vigueur sur ce terrain (déjà filtrés), et le jeu complet (ce qui a été reçu, et quand). */
   notams: readonly Notam[];
-  notamReceivedMs: number | null;
+  notamSet: NotamSet | null;
   onDirect: () => void;
   onOpenDoc: (id: string) => void;
   onClose: () => void;
@@ -123,12 +124,19 @@ export function AdInfo(p: {
       {taf && <details className="rawbox"><summary>TAF</summary><pre className="wx-raw">{taf.raw}</pre></details>}
 
       <h3 className="h-icon"><Icon name="scroll-text" size={16} />NOTAM{p.notams.length > 0 ? ` (${p.notams.length})` : ""}</h3>
-      {p.notams.map((n) => <NotamCard key={n.id} lang={p.lang} n={n} role={null} />)}
-      {p.notams.length === 0 && (
-        <p className="muted small">
-          {p.notamReceivedMs === null ? T("notam.noneImported") : `${T("notam.noneAd")} (${T("notam.received")} ${new Date(p.notamReceivedMs).toISOString().slice(0, 16).replace("T", " ")}Z)`}
-        </p>
-      )}
+      {(() => {
+        const icao = p.airfield.icao;
+        const note = icao ? fieldNote(p.notamSet, icao) : null;
+        const at = icao && !note ? notamCoverage(p.notamSet, [icao]).atMs : null;
+        return (
+          <>
+            {p.notams.length > 0 && <div className="ntlist">{p.notams.map((n) => <NotamRow key={n.id} lang={p.lang} n={n} nowMs={p.nowMs} />)}</div>}
+            <p className={at !== null && p.nowMs - at > NOTAM_STALE_MS ? "wx-old" : "muted small"}>
+              {note ? T(note.key) : at === null ? T("notam.fieldUnlisted") : `${p.notams.length === 0 ? `${T("notam.noneAd")} ` : ""}${T("notam.fetched").replace("{age}", notamAge(at, p.nowMs))} (SOFIA).`}
+            </p>
+          </>
+        );
+      })()}
 
       <h3 className="h-icon"><Icon name="map" size={16} />{T("ad.vacTitle")}</h3>
       {docs.length === 0 && <p className="muted small">{T("ad.noVac")}</p>}

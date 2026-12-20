@@ -1,11 +1,12 @@
-# Relais météo
+# Relais météo et NOTAM
 
-Petit programme gratuit, hébergé chez Cloudflare, qui donne à l'app une météo fraîche (METAR, TAF, SIGMET). Le site officiel
-américain (aviationweather.gov) refuse d'être lu directement par une page web ; le relais le lit et transmet.
+Petit programme gratuit, hébergé chez Cloudflare, qui donne à l'app une météo fraîche (METAR, TAF, SIGMET d'aviationweather.gov) et les
+NOTAM français (SOFIA-Briefing, DGAC). Ces sites refusent d'être lus directement par une page web ; le relais les lit et transmet.
 
-- Il ne reçoit rien sur toi : ni position, ni route, ni nom. Il ne tient aucun journal.
+- Il ne reçoit rien sur toi : ni position, ni route, ni nom. Il ne tient aucun journal. Pour les NOTAM, l'app demande toujours toute la France.
 - S'il tombe en panne, l'app garde la météo du paquet de données, comme avant.
-- Offre gratuite : 100 000 demandes par jour. L'app en fait une toutes les 15 minutes quand elle est ouverte.
+- Offre gratuite : 100 000 demandes par jour. L'app en fait une toutes les 15 minutes quand elle est ouverte (météo), et 4 par heure (NOTAM).
+- NOTAM : `/notam/fir` (régions) et `/notam/ad?c=…` (150 terrains au plus). Interface de SOFIA non documentée : si elle change, l'app dit « NOTAM non reçus ».
 
 ## Le mettre en ligne (une seule fois)
 
@@ -14,6 +15,10 @@ américain (aviationweather.gov) refuse d'être lu directement par une page web 
 3. `npx wrangler deploy` : l'adresse s'affiche (`https://lim-meteo.….workers.dev`).
 4. Mettre cette adresse dans `DEFAULT_RELAY_URL` (`apps/app/src/wxRelay.ts`), puis pousser.
 5. `npx wrangler logout` pour retirer l'accès de cet ordinateur.
+
+## Mettre à jour après une modification
+
+`npx wrangler login`, `npx wrangler deploy`, puis `npx wrangler logout`, dans ce dossier.
 
 ## Essayer sans compte
 

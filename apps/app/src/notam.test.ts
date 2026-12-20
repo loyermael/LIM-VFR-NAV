@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { likelyAlternates, mergeNotams, notamSubject, notamsAtAirfield, notamsForFlight, notamsFromApi, parseNotams } from "./notam";
+import { likelyAlternates, mergeNotams, notamFirst, notamSubject, notamTitle, notamsAtAirfield, notamsForFlight, parseNotams } from "./notam";
 
 const SAMPLE = `(A1234/26 NOTAMN
 Q) LFFF/QMRLC/IV/NBO/A/000/999/4509N00623E005
@@ -52,7 +52,12 @@ describe("analyse des NOTAM (format OACI)", () => {
   });
   it("sujet du code Q en clair", () => {
     expect(notamSubject("QMRLC")).toBe("Piste");
-    expect(notamSubject("QWULW")).toBe("Aéronefs sans pilote");
+    expect(notamSubject("QWULW")).toBe("Drones");
+    expect(notamSubject("QWGLW")).toBe("Vol à voile, treuil"); // WG = planeurs, pas « tir »
+    expect(notamTitle("QFUAU")).toBe("Carburant : non disponible");
+    expect(notamTitle("QMRLC", "en")).toBe("Runway: closed");
+    expect(notamTitle("QCACF")).toBe("Fréquence radio : modification");
+    expect(notamTitle("QZZZZ")).toBe("QZZZZ");
     expect(notamSubject("QZZZZ")).toBe("QZZZZ");
   });
 });
@@ -80,11 +85,20 @@ describe("pertinence pour un vol", () => {
   });
 });
 
-describe("réponse de l'API", () => {
-  it("lit le NOTAM complet du champ all", () => {
-    const j = [{ id: "x", all: "(A9999/26 NOTAMN\nQ) LFFF/QFALC/IV/NBO/A/000/999/4509N00623E005\nA) LFLB B) 2601011200 C) 2601011800\nE) AD CLSD)" }];
-    expect(notamsFromApi(j)[0]?.id).toBe("A9999/26");
-    expect(() => notamsFromApi({})).toThrow();
+describe("route : terrain seul, zones étendues, ordre de lecture", () => {
+  const one = (q: string, area: string) => parseNotams(`(R0001/26 NOTAMN\nQ) LFFF/${q}/IV/NBO/${area}\nA) LFFF B) 2601010000 C) 2612312359\nE) TEST)`);
+  const route = [{ position: { lat: 45, lon: 2 } }, { position: { lat: 45.5, lon: 2 } }];
+  const role = (q: string, area: string) => notamsForFlight(one(q, area), route, [], { startMs: Date.UTC(2026, 5, 1), endMs: Date.UTC(2026, 5, 1, 2) })[0]?.role;
+  it("range selon la portée, le rayon et l'altitude", () => {
+    expect(role("QOBCE", "AE/000/010/4515N00200E001")).toBe("route");
+    expect(role("QMXLC", "A/000/999/4515N00200E005")).toBeUndefined(); // ne concerne que ce terrain
+    expect(role("QRTTT", "W/095/245/4515N00200E269")).toBe("wide");
+    expect(role("QAFLV", "E/115/195/4515N00200E050")).toBe("wide");
+    expect(role("QAFXX", "E/000/195/4515N00200E460")).toBe("wide"); // plus jamais écarté en silence
+  });
+  it("à lire d'abord : piste fermée, zone active, carburant ; pas une grue ni une zone désactivée", () => {
+    expect(["QMRLC", "QMRLT", "QRTTT", "QFUAU", "QCACF"].every((qcode) => notamFirst({ qcode }))).toBe(true);
+    expect(["QOBCE", "QRTCD", "QFAXX", "QZZZZ"].some((qcode) => notamFirst({ qcode }))).toBe(false);
   });
 });
 
