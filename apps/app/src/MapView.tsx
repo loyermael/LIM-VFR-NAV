@@ -159,6 +159,7 @@ const OACI_BLUE = "#1b3f9a", OACI_RED = "#e8412a";
  */
 /** Nom du lieu (ville, bourg, village) sous un point de l'écran, d'après les étiquettes de la carte aéro ; null s'il n'y en a pas à moins de 24 px. */
 function placeNameAt(m: maplibregl.Map, pt: { x: number; y: number }): string | null {
+  if (!m.style) return null; // affichage coupé
   const layers = ["aerob-place", "aerob-agglo-name", "aerob-agglo-dot-small"].filter((id) => m.getLayer(id));
   if (layers.length === 0) return null;
   const R = 24;
@@ -459,6 +460,22 @@ export function MapView(props: MapViewProps) {
       attributionControl: false, // crédits : MapCredit au démarrage, puis Calques › Sources des cartes
     });
     map.current = m;
+    const syncAll = () => {
+      loaded.current = true;
+      syncBase();
+      syncAeroBase();
+      syncNav();
+      syncActivities();
+      syncSpots();
+      syncCharts();
+      syncOverlays();
+      syncRoute();
+      syncAero();
+      syncRadar();
+      syncReplay();
+      syncDocs();
+      syncTheme();
+    };
     latest.current.onMapApi?.({ getBounds: () => { const b = m.getBounds(); return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }; } });
     if (import.meta.env.DEV) (window as unknown as { __limMap?: unknown }).__limMap = m; // outil de test en développement seulement
 
@@ -474,22 +491,16 @@ export function MapView(props: MapViewProps) {
       m.addLayer({ id: "direct-line", type: "line", source: "direct", paint: { "line-color": tk.direct, "line-width": 4, "line-dasharray": [2.2, 1.4] } });
       m.addLayer({ id: "vector-line", type: "line", source: "vector", paint: { "line-color": tk.signal, "line-width": 3 } });
       // les symboles OACI (images PNG de la légende) sont chargés avant le premier dessin des couches
-      void oaciReady.then(() => {
-        loaded.current = true;
-        syncBase();
-        syncAeroBase();
-        syncNav();
-        syncActivities();
-        syncSpots();
-        syncCharts();
-        syncOverlays();
-        syncRoute();
-        syncAero();
-        syncRadar();
-        syncReplay();
-        syncDocs();
-        syncTheme();
-      });
+      void oaciReady.then(() => { if (m.style) syncAll(); });
+    });
+
+    // Le système peut couper l'affichage graphique de la carte (mémoire pleine, app en arrière-plan) : MapLibre jette alors son style.
+    // On n'y touche plus pendant la coupure (sinon toute l'app tombe), puis on redessine tout au retour.
+    m.on("webglcontextlost", () => { loaded.current = false; });
+    m.on("webglcontextrestored", () => {
+      const redraw = () => { if (m.style && m.getSource("route")) void oaciReady.then(() => { if (m.style) syncAll(); }); };
+      if (m.style?._loaded) redraw();
+      else m.once("style.load", redraw);
     });
 
     m.on("zoomend", (e) => {
@@ -533,6 +544,7 @@ export function MapView(props: MapViewProps) {
         return;
       }
       latest.current.onAirfieldTap(null);
+      if (!loaded.current) return;
       if (prev && now - prev.t < DOUBLE_TAP_MS && Math.hypot(x - prev.x, y - prev.y) < DOUBLE_TAP_PX) {
         lastTap.current = null;
         const layers = [...addedOverlays.current.keys()].flatMap((id) => [`ov-${id}-fill`, `ov-${id}-line`, `ov-${id}-pt`]).concat(["apt-circle", "apt-minor", "asp-fill", "act-sym", "act-model", ...NAV_SYM_LAYERS]).filter((l) => m.getLayer(l));
