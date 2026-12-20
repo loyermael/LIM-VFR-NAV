@@ -19,7 +19,7 @@ import { deleteRoute, loadActiveRouteId, loadRoutes, saveActiveRouteId, saveRout
 import { FormatError, isDroneZone, airspaceAhead, airspacesAlongRoute, computeNavLog, importRoute, latestTafByStation, legWindsFromForecasts, litersPerHour, meters, stationsNearRoute, type Aircraft } from "@lim/core";
 import { buildDossier } from "./dossierPdf";
 import { DocsTab } from "./DocsScreen";
-import { AdInfo, AdMenu } from "./AdMenu";
+import { AdInfo, AdMenu, type FieldView } from "./AdMenu";
 import { LinkPanel } from "./LinkPanel";
 import { BackupPanel } from "./BackupPanel";
 import { BaseMapPanel } from "./BaseMapPanel";
@@ -66,7 +66,7 @@ import { NotamTab, notamAge } from "./NotamTab";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { deleteNotams, icaoAt, loadNotams, mergeNotams, notamsAtAirfield, notamsForFlight, parseNotams, saveNotams, type NotamSet } from "./notam";
 import { buildSet, manualOf, mergeParts, notamCoverage, useNotamRelay } from "./notamSofia";
-import { RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
+import { FieldWeather, RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
 import { wxStart } from "./wxRoute";
 import { localTime } from "./wxFormat";
 import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet, type WxSet } from "./wxData";
@@ -583,7 +583,7 @@ export function App() {
   const pickAirfield = (a: Airfield) => setAdhoc({ name: a.icao ?? a.name, position: a.position });
   // Menu rond autour d'un terrain touché sur la carte.
   const [adMenu, setAdMenu] = useState<{ airfield: Airfield; x: number; y: number } | null>(null);
-  const [adInfo, setAdInfo] = useState<Airfield | null>(null);
+  const [adInfo, setAdInfo] = useState<{ airfield: Airfield; view: FieldView } | null>(null);
   /** Un seul panneau à la fois sur la carte : à appeler avant d'en ouvrir un autre. */
   const closePanels = () => {
     setDrawer(false);
@@ -1027,6 +1027,14 @@ export function App() {
       late ? (fr ? "Le vol dépasse la période reçue : à actualiser." : "The flight is beyond the period received: refresh.") : "",
     ].filter(Boolean).join(" ");
   };
+  /** Tout ce que les écrans météo partagent (page Météo et panneau d'un terrain). */
+  const wxCommon = (): WxCommon => ({
+    lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
+    metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
+    onRefresh: () => { relay.refresh(); pack.refresh(); }, refreshing: pack.checking || relay.busy, onOpenData: () => open("data"),
+    onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
+    onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
+  });
   const makeDossier = async () => {
     if (!route) return;
     try {
@@ -1528,7 +1536,8 @@ export function App() {
               vacState={vacState}
               onClose={() => setAdMenu(null)}
               onDirect={() => { pickAirfield(af); setAdMenu(null); }}
-              onInfo={() => { closePanels(); setAdInfo(af); setAdMenu(null); }}
+              notamCount={notamsAtAirfield(notamSet?.items ?? [], af.icao, now).length}
+              onView={(view) => { closePanels(); setAdInfo({ airfield: af, view }); setAdMenu(null); }}
               onAddToRoute={() => { addAirfieldToRoute(af); setAdMenu(null); }}
               onVac={() => {
                 setAdMenu(null);
@@ -1549,15 +1558,15 @@ export function App() {
           <AdInfo
             lang={lang}
             prefs={prefs}
-            airfield={adInfo}
+            airfield={adInfo.airfield}
+            view={adInfo.view}
+            weather={adInfo.view === "weather" ? <FieldWeather {...wxCommon()} icao={adInfo.airfield.icao ?? null} position={adInfo.airfield.position} /> : null}
             exportedAtMs={aptSet?.meta.exportedAtMs ?? null}
             nowMs={now}
-            metars={metarSet?.items ?? []}
-            tafs={tafSet?.items ?? []}
             docs={docs.list}
-            notams={notamsAtAirfield(notamSet?.items ?? [], adInfo.icao, now)}
+            notams={notamsAtAirfield(notamSet?.items ?? [], adInfo.airfield.icao, now)}
             notamSet={notamSet}
-            onDirect={() => { pickAirfield(adInfo); setAdInfo(null); }}
+            onDirect={() => { pickAirfield(adInfo.airfield); setAdInfo(null); }}
             onOpenDoc={(id) => { setOpenDocId(id); setAdInfo(null); open("docs"); }}
             onClose={() => setAdInfo(null)}
           />
@@ -2014,13 +2023,7 @@ export function App() {
               </div>
             ) : screen === "wx" && tab !== 1 ? (
               (() => {
-                const common: WxCommon = {
-                  lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
-                  metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
-                  onRefresh: () => { relay.refresh(); pack.refresh(); }, refreshing: pack.checking || relay.busy, onOpenData: () => open("data"),
-                  onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
-                  onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
-                };
+                const common = wxCommon();
                 return tab === 0 ? <RouteWxTab {...common} /> : <StationsTab {...common} />;
               })()
             ) : screen === "nav" && tab === 2 ? (

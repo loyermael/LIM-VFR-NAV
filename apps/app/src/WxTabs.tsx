@@ -14,6 +14,7 @@ import type { MetarSet, SigmetSet, TafSet } from "./wxData";
 import { ageText, ceilingShort, conditionsText, hazardLabel, levelsText, localTime, phenomenaText, stationName, temperatureText, visibilityText, windText } from "./wxFormat";
 import { assessStation, DATASET_STALE_MIN, passageMs, uncoveredEnds, worseLevel, wxStart, type StationWx, type WxLevel } from "./wxRoute";
 
+const FIELD_WX_M = nmToMeters(nauticalMiles(40));
 const CORRIDOR_M = nmToMeters(nauticalMiles(25));
 
 export interface WxCommon {
@@ -36,12 +37,6 @@ export interface WxCommon {
   onOpenAircraft: () => void;
   onOpenStations: () => void;
 }
-
-const CAT_ICON = { VFR: "circle-check", MVFR: "diamond-alert", IFR: "triangle-alert", LIFR: "triangle-alert" } as const;
-/** Catégorie de vol : forme + couleur + mot (fiche rapide d'un terrain sur la carte). */
-export const Category = ({ c }: { c: Conditions["category"] }) => (
-  <span className={`cat cat-${c ?? "none"}`}>{c && c in CAT_ICON && <Icon name={CAT_ICON[c as keyof typeof CAT_ICON]} size={16} />}{c ?? "?"}</span>
-);
 
 const LEVEL_ICON = { ok: "circle-check", mid: "diamond-alert", bad: "triangle-alert", na: "info", old: "info" } as const;
 const LEVEL_KEY: Record<WxLevel, Key> = { ok: "wxr2.ok", mid: "wxr2.mid", bad: "wxr2.bad", na: "wxr2.na", old: "wxr2.old" };
@@ -120,9 +115,9 @@ function worseText(x: StationWx["worse"][number], p: WxCommon): string {
 }
 
 /** Un terrain : heure de passage, état, trois valeurs ; toucher ouvre l'observé, le prévu et les messages bruts. */
-function StationCard({ s, taf, wx, atMs, sub, old, p }: { s: StationItem; taf: Taf | null; wx: StationWx; atMs: number | null; sub: string; old: boolean; p: WxCommon }) {
+function StationCard({ s, taf, wx, atMs, sub, old, opened = false, p }: { opened?: boolean; s: StationItem; taf: Taf | null; wx: StationWx; atMs: number | null; sub: string; old: boolean; p: WxCommon }) {
   const T = (k: Key) => t(p.lang, k);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(opened);
   const level: WxLevel = old ? "old" : wx.level;
   const time = (ms: number) => localTime(ms, p.nowMs, p.lang);
   const when = atMs ?? p.nowMs;
@@ -260,6 +255,35 @@ export function RouteWxTab(p: WxCommon) {
       <Fresh p={p} age={age} />
       <div className="wxcards">{list.map((x) => <StationCard key={x.s.id} s={x.s} taf={x.taf} wx={x.wx} atMs={p.legs ? x.atMs : null} sub="" old={old} p={p} />)}</div>
       {sigmets.length === 0 && <p className="muted small">{T(!p.sigmets ? "wxr2.sigmetMissing" : ageMinutes(p.sigmets.meta.fetchedAtMs, p.nowMs) > DATASET_STALE_MIN ? "wxr2.sigmetOld" : "wxb.noSigmet")}</p>}
+      <Foot p={p} />
+    </div>
+  );
+}
+
+/** Météo d'un terrain touché sur la carte : la sienne, sinon celle du terrain le plus proche (à moins de 40 NM), dit clairement. */
+export function FieldWeather(p: WxCommon & { icao: string | null; position: LatLon }) {
+  const T = (k: Key) => t(p.lang, k);
+  const items = useStationItems(p);
+  const age = datasetAge(p);
+  const found = useMemo(() => {
+    const own = items.find((s) => s.id === p.icao);
+    if (own) return { s: own, dist: null };
+    const near = items.map((s) => ({ s, dist: distance(p.position, { lat: s.lat, lon: s.lon }) as number })).sort((a, b) => a.dist - b.dist)[0];
+    return near && near.dist <= FIELD_WX_M ? near : null;
+  }, [items, p.icao, p.position]);
+  if (age === null) return <NoData p={p} />;
+  const old = age > DATASET_STALE_MIN;
+  const taf = found && tafForTime(found.s.tafs, p.nowMs);
+  return (
+    <div className="fieldwx">
+      {old && <Answer level="bad" title={T("wxr2.tooOld")}>{T("wxr2.tooOldText").replace("{age}", ageText(age))}</Answer>}
+      {!found ? <p>{T("ad.noMetar")}</p> : (
+        <>
+          {found.dist !== null && <p className="strong">{T("ad.wxNear")}</p>}
+          <StationCard key={found.s.id} opened s={found.s} taf={taf} wx={assessStation(found.s.metar, taf, p.nowMs, p.nowMs)} atMs={null} sub={found.dist === null ? "" : `${formatQuantity("distance", p.prefs, found.dist)} ${unitLabel("distance", p.prefs)}`} old={old} p={p} />
+        </>
+      )}
+      <Fresh p={p} age={age} />
       <Foot p={p} />
     </div>
   );

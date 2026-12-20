@@ -301,12 +301,15 @@ table.navlog tr.now td { font-weight: 700; background: var(--paper-2); }
 .fieldmenu .fieldmenu-icon { font-weight: 800; font-size: 20px; line-height: 1; }
 .fieldmenu .fieldmenu-label { font-size: var(--fs-12); font-weight: 600; }
 .fieldmenu .fieldmenu-btn.on { background: var(--ink); color: var(--on-ink); box-shadow: none; }
-.fieldmenu .fieldmenu-btn.dim { opacity: 0.6; }
+.fieldmenu .fieldmenu-btn.dim { color: var(--ink-muted); border-color: var(--ink-muted); }
 .fieldmenu .fieldmenu-pos0 { left: 0; top: -78px; }
-.fieldmenu .fieldmenu-pos1 { left: 88px; top: 0; }
-.fieldmenu .fieldmenu-pos2 { left: -88px; top: 0; }
+.fieldmenu .fieldmenu-pos1 { left: 92px; top: -39px; }
+.fieldmenu .fieldmenu-pos2 { left: 92px; top: 39px; }
 .fieldmenu .fieldmenu-pos3 { left: 0; top: 78px; }
+.fieldmenu .fieldmenu-pos4 { left: -92px; top: 39px; }
+.fieldmenu .fieldmenu-pos5 { left: -92px; top: -39px; }
 .fieldinfo { max-height: 70%; overflow: auto; }
+.fieldwx { display: grid; gap: var(--sp-3); }
 
 /* Données : packages */
 .pkg { border: var(--rule-line); padding: var(--sp-3); margin-bottom: var(--sp-3); background: var(--paper); display: grid; gap: var(--sp-2); }
