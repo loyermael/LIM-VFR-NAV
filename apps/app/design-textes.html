@@ -1,0 +1,118 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette textes et lisibilité</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+html:has(body.index){height:auto}body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0;max-width:100%}figcaption{font-weight:600;margin-bottom:8px}
+.frame{overflow:hidden;border:2px solid var(--ink);box-sizing:content-box;max-width:100%}
+.frame iframe{border:0;display:block;transform-origin:0 0}
+/* ---- Après : règles communes ---- */
+.after button,.after .filebtn,.after .screen-head h2{text-transform:none;letter-spacing:0}
+.after .toolbar button,.after .tabs button{text-transform:none}
+.after .navscreen{gap:16px}
+.after .notam-paste{font-family:var(--font-text);font-size:16px}
+/* Réponse en gros, en haut de chaque onglet */
+.answer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:12px;border:2px solid var(--ink);background:var(--field)}
+.answer b{font-family:var(--font-display);font-stretch:68%;font-size:28px;line-height:1.1}
+.answer span{grid-column:2;color:var(--ink-muted)}
+.answer .btnrow{grid-column:1/-1;display:flex;gap:8px;margin-top:8px}.answer .btnrow>*{flex:1;justify-content:center}
+.answer.ok{border-left:8px solid var(--zone-good)}.answer.ok>.icon{color:var(--zone-good)}
+.answer.care{border-left:8px solid var(--caution)}.answer.care>.icon{color:var(--caution-ink)}
+/* ⓘ */
+.tiprow{display:grid;grid-template-columns:minmax(0,max-content) 44px;align-items:center;gap:4px}
+.tipbtn{min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent}
+.tip{grid-column:1/-1;padding:12px;border:var(--rule-line);background:var(--field);box-shadow:var(--shadow-pop);margin:0 4px 8px 0}
+.src{font-size:14px;color:var(--ink-muted);margin:0}.src a{color:inherit;font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:12px;border-top:var(--rule-hair)}
+.list{border:var(--rule-line);background:var(--field)}.list>:first-child{border-top:0}
+.row b{font-size:16px}.row small{font-size:14px;color:var(--ink-muted)}
+.lim{font-family:var(--font-mono);font-size:24px;font-weight:700;color:var(--data-figure);white-space:nowrap}
+.sec{font-family:var(--font-mono);font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:8px 0 -8px;display:flex;align-items:center;justify-content:space-between}
+/* Points de la route */
+.p2h,.p2{display:grid;grid-template-columns:40px 32px minmax(0,1fr) 76px 48px;gap:6px;align-items:center;padding:4px 6px}
+.p2h{font-size:14px;font-weight:600;color:var(--ink-muted);padding-top:8px}.p2h span:nth-child(4){text-align:right}
+.p2{border-top:var(--rule-hair);min-height:56px}.p2 .nm{font-weight:600;overflow-wrap:anywhere}
+.p2 input{height:44px;width:100%;text-align:right;font-family:var(--font-mono);font-weight:600;font-size:16px;border:1px solid var(--hair);background:var(--paper);color:var(--data-figure);padding:0 8px}
+.p2 .grip,.p2 .more{min-width:0;width:100%;min-height:48px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent}
+.p2 .pt-num{grid-area:auto;align-self:center}
+.answer b.lim{font-family:var(--font-mono);font-size:24px}
+.p2menu{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px 12px;background:var(--paper-2)}
+.titlerow{display:flex;align-items:center;gap:8px}.titlerow h2{flex:1;margin:0;font-family:var(--font-display);font-stretch:68%;font-size:28px;min-width:0}
+.pv{font-family:var(--font-mono);font-size:14px;font-weight:700;border:1px dashed var(--ink);padding:4px 8px}
+/* Carburant */
+.bar{display:flex;height:40px;border:2px solid var(--ink)}.bar i{display:block}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}.leg i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid var(--ink)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px}.kv b{font-family:var(--font-mono);text-align:right}
+details.acc{border:var(--rule-line);background:var(--field)}details.acc>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 12px;font-weight:600;cursor:pointer;list-style:none}
+details.acc[open]>summary .icon{transform:rotate(180deg)}
+.wxs>summary{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 12px;min-height:56px!important}
+.wxs>summary b{font-family:var(--font-mono)}.wxs+.wxs{border-top:0}
+.old{color:var(--caution-ink);font-weight:700}
+.bigfield{display:flex;align-items:center;justify-content:space-between;border:var(--rule-line);background:var(--field);padding:8px 12px}.bigfield b{font-family:var(--font-mono);font-size:24px;color:var(--data-figure)}
+</style></head><body><script type="module">
+import { ICON_NODES } from "/src/ui/iconData.ts";
+const GRIP=[4,9,14,19].slice(0,3).flatMap(y=>[["circle",{cx:"9",cy:String(y+1),r:"1"}],["circle",{cx:"15",cy:String(y+1),r:"1"}]]);
+const I=(n,s=20)=>'<svg class="icon" viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(n==='grip'?GRIP:ICON_NODES[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),A=Q.get('v')==='after';
+const bar=on=>'<nav class="toolbar">'+[['navigation','Direct'],['route','Route'],['ellipsis','Plus']].map(([i,l])=>'<button class="has-icon'+(l==='Direct'?' btn-critical':' sep')+'" aria-pressed="'+(l===on)+'">'+I(i)+l+'</button>').join('')+'</nav>';
+const tabs=(l,on)=>'<nav class="tabs">'+l.map(([i,t])=>'<button class="tabbtn"'+(t===on?' aria-current="page"':'')+'>'+I(i)+'<span>'+t+'</span></button>').join('')+'</nav>';
+const NAV=[['route','Route'],['clipboard-list','Log'],['fuel','Carburant'],['layers','Espaces'],['scroll-text','NOTAM']];
+const b=(i,l,c='')=>'<button class="has-icon '+c+'">'+(i?I(i):'')+l+'</button>';
+const tip=(label,txt)=>'<div class="tiprow"><span>'+label+'</span><button class="tipbtn" aria-label="Plus d\'infos" aria-expanded="false" data-tip="'+txt.replace(/"/g,'&quot;')+'">'+I('info')+'</button></div>';
+const note=t=>'<p class="sp-note">'+I('info',16)+t+'</p>';
+const src=h=>'<p class="src">'+h+'</p>';
+const PTS=[['LFXX BASE AILE NORD','2500'],['VILLAGE DU PONT','2500'],['LA JASSERIE','3500'],['COL DES TROIS CROIX','4500'],['LFYY','']];
+const SP=[['TMA ESSAI 4','TMA · classe E','FL145','FL195','0.0','38.2',24],['LF-R000 ESSAI','Réglementée','SFC','2500 ft','12.4','21.0',6],['CTR ESSAI','CTR · classe D','SFC','1500 ft','40.1','46.8',5],['SIV ESSAI 2','SIV','SFC','FL145','0.0','61.3',40]];
+const AD=[['LFXX','Essai Nord'],['LFYY','Essai Sud'],['LFZZ','Essai Est'],['LFWW','Essai Ouest']];
+const SC={
+ route:()=>A
+ ?'<div class="titlerow"><button class="tipbtn" aria-label="Retour">'+I('arrow-left')+'</button><h2>Nouvelle route 3</h2><span class="pv">Aperçu</span></div><div class="choices">'+b('play','Activer','btn-primary')+b('pencil','Tracer')+'<button aria-label="Autres actions" id="rm">'+I('ellipsis')+'</button></div><div class="choices" id="rmenu" hidden>'+b('eye','Voir')+b('arrow-left-right','Inverser')+b('text-cursor-input','Renommer')+b('download','Exporter (GPX, KML, FPL, PLN)')+b('file-down','Dossier PDF')+'</div><div class="list"><div class="p2h"><span></span><span></span><span>Point</span><span>Alt. (ft)</span><span></span></div>'+PTS.map(([n,z],i)=>'<div class="p2"><button class="grip" aria-label="Déplacer '+n+'">'+I('grip',24)+'</button><b class="pt-num mono">'+(i+1)+'</b><span class="nm">'+n+'</span><input aria-label="Altitude '+n+'" value="'+z+'"><button class="more" aria-label="Actions '+n+'">'+I('ellipsis')+'</button></div>').join('')+'</div>'+tabs(NAV,'Route')
+ :'<header class="screen-head"><button>'+I('arrow-left')+'</button><h2>Route</h2></header><div class="navscreen"><div class="route-head">'+b('play','Activer','btn-primary')+'<span class="muted">Aperçu : cette route n\'est pas suivie.</span></div><label class="numfield"><span>Nom</span><input class="field" value="Nouvelle route 3"></label><div class="choices">'+b('pencil','Tracer sur la carte')+b('eye','Voir la route')+b('arrow-left-right','Inverser')+'</div><h3>Points</h3><div class="pt-list">'+PTS.map(([n,z],i)=>'<div class="pt-row"><b class="pt-num mono">'+(i+1)+'</b><input class="field pt-name" value="'+n+'"><div class="pt-alt"><span class="pt-alt-label">alt (ft)</span><input class="mini" value="'+z+'"></div><div class="pt-actions"><button>'+I('chevron-up')+'</button><button>'+I('chevron-down')+'</button>'+b('navigation','Direct')+'<button>'+I('trash-2')+'</button></div></div>').join('')+'</div></div>'+tabs(NAV,'Route'),
+ espaces:()=>A
+ ?'<div class="navscreen"><div class="answer care">'+I('diamond-alert',24)+'<b>4 espaces à vérifier</b><span>Il manque l\'altitude d\'un ou plusieurs points.</span><div class="btnrow">'+b('pencil','Remplir les altitudes','btn-primary')+'</div></div>'+tip('Profil et calcul','Altitudes estimées en atmosphère standard, sans le relief. Seuls les espaces affichés sur la carte sont comptés ; les zones de drones sont écartées. Un espace traversé deux fois apparaît deux fois.')+'<div class="list">'+SP.map(s=>'<div class="row"><b>'+s[0]+'</b><span class="lim">'+s[2]+' → '+s[3]+'</span><small>'+s[1]+'</small><small>de '+Math.round(s[4])+' à '+Math.round(s[5])+' NM · ≈ '+s[6]+' min</small></div>').join('')+'</div>'+src('Espaces : openAIP, non officiel. Officiel : <a>SIA</a>')+'</div>'+tabs(NAV,'Espaces')
+ :'<div class="navscreen"><div class="sp-sum"><span class="sp-chip inside">'+I('triangle-alert',16)+'0 dans l\'espace</span><span class="sp-chip unknown">'+I('diamond-alert',16)+'4 à vérifier</span><span class="sp-chip outside">'+I('circle-check',16)+'0 hors limites</span></div><span class="sp-hint muted">Survole le profil ou la carte : un curseur suit la route des deux côtés.</span>'+note('Altitudes des points de route non renseignées : le statut vertical reste à vérifier.')+note('Altitudes estimées : niveaux de vol en atmosphère standard, relief non pris en compte (les limites « au-dessus du sol » restent à vérifier). Un espace traversé plusieurs fois apparaît en autant de blocs que de traversées.')+note('Les espaces pris en compte sont ceux des couches affichées sur la carte (Couches). Les zones de restriction pour drones sont écartées.')+SP.map(s=>'<div class="sp-card unknown"><div class="sp-ct"><b>'+s[0]+'</b><span class="sp-st unknown">'+I('diamond-alert',16)+'À vérifier</span></div><div class="sp-cd">'+s[1]+'</div><dl class="sp-lim"><dt>Plafond</dt><dd>'+s[3]+'</dd><dt>Plancher</dt><dd>'+s[2]+'</dd></dl><div class="sp-cf"><span>Entrée</span> '+s[4]+' <span>· sortie</span> '+s[5]+' NM</div><div class="sp-cf"><span>dans l\'emprise (en plan)</span> ≈ '+s[6]+' min</div></div>').join('')+'</div>'+tabs(NAV,'Espaces'),
+ notam:()=>A
+ ?'<div class="navscreen"><div class="answer care">'+I('diamond-alert',24)+'<b>Aucun NOTAM importé</b><span>La situation du vol est inconnue.</span></div><textarea class="notam-paste" rows="4" placeholder="Colle les NOTAM ici"></textarea><div class="choices">'+b('scroll-text','Importer','btn-primary')+b('upload','Fichier')+'</div><div class="sec">Terrains du vol</div><div class="list">'+AD.map(([i,n],k)=>'<div class="row"><span><b class="mono">'+i+'</b> '+n+'</span><small>'+['Départ','Arrivée','Dégagement','Dégagement'][k]+'</small></div>').join('')+'</div>'+src('Briefing officiel : <a>NOTAMWEB</a> ou <a>SOFIA</a>')+'</div>'+tabs(NAV,'NOTAM')
+ :'<div class="navscreen"><p class="notam-warn">'+I('diamond-alert')+'Les NOTAM de l\'application ne remplacent pas le briefing officiel (SIA : NOTAMWEB, SOFIA). Vérifie toujours la source officielle avant le vol.</p><p class="muted small">Aucun NOTAM importé pour l\'instant.</p>'+['Départ','Arrivée','Dégagements probables'].map((g,k)=>'<section class="notam-group"><h3>'+g+'</h3>'+(k<2?[AD[k]]:AD.slice(2)).map(([i,n])=>'<p class="notam-empty"><b>'+i+'</b> <span class="muted small">'+n+'</span> <span class="stat-caution lc-stat">'+I('diamond-alert',16)+'NOTAM non importés</span></p>').join('')+'</section>').join('')+'<h3>Importer</h3><textarea class="notam-paste" rows="4" placeholder="Colle ici le texte des NOTAM (format OACI, copié depuis NOTAMWEB, SOFIA ou un briefing)"></textarea><div class="choices">'+b('scroll-text','Importer le texte','btn-primary')+b('upload','Fichier')+'</div><details class="perfbox"><summary>Récupération automatique (clé API ICAO)</summary></details></div>'+tabs(NAV,'NOTAM'),
+ carburant:()=>{const seg=[['Roulage',3,'#8a8577'],['Trajet',52,'#0a2a66'],['Aléas',5,'#5f7fb8'],['Déroutement',10,'#b8b3a4'],['Réserve',18,'#944600'],['Excédent',12,'#2f6b3a']];
+  const br='<div class="bar">'+seg.map(s=>'<i style="width:'+s[1]+'%;background:'+s[2]+'"></i>').join('')+'</div><div class="leg">'+seg.map(s=>'<span><i style="background:'+s[2]+'"></i>'+s[0]+'</span>').join('')+'</div>';
+  const calc='<div class="kv">'+[['Roulage','1.5 L'],['Trajet','26.0 L'],['Aléas (10 %)','2.6 L'],['Déroutement (15 min)','5.0 L'],['Réserve finale (30 min)','9.0 L'],['Total nécessaire','44.1 L'],['Embarqué','50.0 L'],['À l\'arrivée','22.5 L']].map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>';
+  return (A?'<div class="navscreen"><div class="answer ok">'+I('circle-check',24)+'<b>Carburant suffisant</b><span>Excédent <b class="lim">5.9 L</b><br>Autonomie utilisable <b class="lim">2:40</b></span></div>'+br+'<div class="bigfield"><span>Embarqué</span><b>50.0 L</b></div>'+tip('Réserve finale : 30 min','Valeur par défaut, à confirmer selon ta réglementation. L\'estimation suppose une consommation constante : vérifie toujours les quantités réelles.')+'<details class="acc"><summary>Voir le calcul'+I('chevron-down')+'</summary>'+calc+'</details></div>'
+  :'<div class="navscreen"><div class="answer ok">'+I('circle-check',24)+'<b>Carburant suffisant</b><span>Excédent 5.9 L · Autonomie utilisable 2:40</span></div><div class="bigfield"><span>Embarqué</span><b>50.0 L</b></div><p class="mono" style="font-size:12px;margin:0">Même valeur que sur le log et le centrage · Trajet calculé avec le vent</p>'+br+note('Valeurs par défaut à confirmer selon ta réglementation.')+'<h3>Détail</h3><div class="list">'+calc+'</div>'+note('Estimation à consommation constante. Ne remplace pas la vérification des quantités réelles.')+'</div>')+tabs(NAV,'Carburant')},
+ meteo:()=>{const T=[['clipboard-list','Briefing'],['cloud-sun','METAR'],['timer','TAF'],['triangle-alert','SIGMET'],['navigation','Vents']];const ST=[['LFXX','Essai Nord','VFR','35 min',0],['LFYY','Essai Sud','MVFR','3 h 53',1],['LFZZ','Essai Est','VFR','42 min',0]];
+  const cat=c=>'<span class="cat cat-'+c+'">'+I(c==='VFR'?'circle-check':'diamond-alert',16)+c+'</span>';
+  const dl='<dl class="wx-dl" style="padding:0 12px 12px"><div><dt>Vent</dt><dd>270°/12 kt</dd></div><div><dt>Visibilité</dt><dd>7 km</dd></div><div><dt>Nuages</dt><dd>BKN 1800 ft</dd></div><div><dt>QNH</dt><dd>1013 hPa</dd></div></dl>';
+  return A?'<div class="navscreen"><div class="answer care">'+I('diamond-alert',24)+'<b>Au pire MVFR</b><span>LFYY · 3 METAR près de la route, dont 1 ancien</span></div><div class="wx-fresh"><span>Météo d\'il y a 35 min</span>'+b('refresh-cw','Actualiser')+'</div><div>'+ST.map(([i,n,c,a,o],k)=>'<details class="acc wxs"'+(k===1?' open':'')+'><summary><b>'+i+'</b><span>'+n+'</span><span class="'+(o?'old':'muted')+'">'+a+'</span>'+cat(c)+'</summary>'+dl+'</details>').join('')+'</div>'+src('Briefing officiel : <a>Aeroweb</a> ou <a>SOFIA</a>')+'</div>'+tabs(T,'METAR')
+  :'<div class="navscreen"><div class="wx-fresh"><span class="error">Données téléchargées il y a 3 h 23 — plus de 3 h : à actualiser</span>'+b('refresh-cw','Actualiser')+'</div><h3>Près de la route</h3>'+ST.slice(0,2).map(([i,n,c,a,o])=>'<div class="wx-card"><div class="wx-head"><b>'+i+'</b> <span class="muted small">'+n+' Arpt, AR, FR</span>'+cat(c)+'</div><div class="'+(o?'error':'muted small')+'">20/12 09:30Z · âge '+a+(o?' — METAR de plus de 90 min':'')+'</div>'+dl+'<details class="rawbox"><summary>Message brut</summary></details></div>').join('')+'<p class="muted small">Aide à la préparation, non officielle : le briefing officiel reste celui de Météo-France / SOFIA, et les NOTAM sont à consulter au SIA.</p></div>'+tabs(T,'METAR')},
+ vol:()=>{const T=[['timer','Chrono'],['route','Traces']];
+  return '<div class="navscreen"><h3>Temps de vol</h3><div class="bigtime">0:00:00</div><p class="muted small">Pas d\'enregistrement</p><div class="choices">'+b('play','Enregistrer','btn-primary')+'</div>'+(A?tip('Démarre et s\'arrête tout seul. Garde l\'écran allumé.','Départ : 25 kt pendant 3 s. Arrêt : 30 s sous 15 kt après l\'atterrissage. Le GPS doit rester actif.'):'<p class="muted small">L\'enregistrement démarre tout seul au décollage (vitesse sol ≥ 25 kt pendant 3 s) et s\'arrête 30 s après l\'atterrissage (< 15 kt) : seuils jugés, non réglementaires. Le GPS doit rester actif, l\'écran allumé.</p>')+'<h3>Compte à rebours</h3><div class="bigtime sub">0:10:00</div><div class="choices"><button>5 min</button><button aria-pressed="true">10 min</button><button>15 min</button><button>30 min</button></div><div class="choices">'+b('play','Démarrer','btn-primary')+'</div>'+(A?tip('Les chronos s\'arrêtent si tu fermes l\'app.','À la fin : alarme et vibration si ton appareil les autorise. La bannière s\'affiche toujours.'):'<p class="muted small">Alarme sonore et vibration à l\'échéance si l\'appareil et le navigateur l\'autorisent ; la bannière reste affichée dans tous les cas. Les chronos s\'arrêtent si l\'appli est fermée.</p>')+'</div>'+tabs(T,'Chrono')},
+};
+if(S){
+  document.body.className=A?'after':'before';
+  document.body.insertAdjacentHTML('beforeend','<div class="app">'+bar(S==='meteo'||S==='vol'?'Plus':'Route')+'<div class="stage"><section class="screen">'+SC[S]()+'</section></div></div>');
+  document.addEventListener('click',e=>{
+    const t=e.target.closest('.tipbtn[data-tip]');
+    if(t){const r=t.parentElement,on=r.classList.toggle('open');t.setAttribute('aria-expanded',on);r.querySelector('.tip')?.remove();if(on)r.insertAdjacentHTML('beforeend','<div class="tip">'+t.dataset.tip+'</div>');return}
+    if(e.target.closest('#rm')){const m=document.getElementById('rmenu');m.hidden=!m.hidden;m.style.display=m.hidden?'none':'';return}
+    const m=e.target.closest('.more');
+    if(m){const row=m.parentElement,was=row.nextElementSibling?.classList.contains('p2menu');document.querySelector('.p2menu')?.remove();if(!was)row.insertAdjacentHTML('afterend','<div class="p2menu">'+b('navigation','Direct')+b('chevron-up','Monter')+b('chevron-down','Descendre')+b('trash-2','Supprimer','btn-danger')+'</div>')}
+  });
+  const rm=document.getElementById('rmenu');if(rm)rm.style.display='none';
+}else{
+  document.body.className='index';
+  const fig=(s,v,c)=>'<figure><figcaption>'+c+'</figcaption><div class="frame" style="width:312px;height:675px"><iframe title="'+s+' '+c+'" src="design-textes.html?s='+s+'&v='+v+'" style="width:390px;height:844px;transform:scale(.8)"></iframe></div></figure>';
+  const row=(t,s,l)=>'<section><h2>'+t+'</h2><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+fig(s,'before','Avant')+fig(s,'after','Après')+'</div></section>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Moins de texte, la réponse d\'abord : avant / après</h1><p>Maquette à valider. Terrains, espaces et valeurs sont inventés.</p><p><b>Partout :</b> boutons et onglets en écriture normale, phrases en police simple de 14 px minimum, explications derrière un ⓘ, une seule ligne de source officielle en bas.</p>'
+  +row('1. Route','route',['Le nom du point prend la place, un seul titre « Alt. (ft) ».','Une poignée pour déplacer un point ; Direct, Monter, Descendre et Supprimer dans le menu « … » de la ligne. Essaie de le toucher.','Un seul « Aperçu » et un seul « Activer ». Les exports passent dans le menu « … » de la route.'])
+  +row('2. Espaces','espaces',['Un seul message quand les altitudes manquent, avec le bouton pour les remplir.','Le plancher et le plafond en gros, sur une ligne.','Sans altitudes, l\'app dit « à vérifier », jamais « 0 conflit ».'])
+  +row('3. NOTAM','notam',['L\'alerte apparaît une fois, plus sur chaque terrain.','Sans import, l\'app dit « Aucun NOTAM importé », jamais « 0 NOTAM ».','La clé API passe dans Réglages › Connexions.'])
+  +row('4. Carburant','carburant',['Le résultat en gros en haut, le détail derrière « Voir le calcul ».'])
+  +row('5. Météo','meteo',['La pire condition près de la route en premier.','Une ligne par station, à toucher pour ouvrir. Un METAR ancien a juste son âge en orange.'])
+  +row('6. Vol','vol',['Une phrase courte, les détails dans le ⓘ.']));
+  const fit=()=>document.querySelectorAll('.frame').forEach(f=>{const k=Math.min(.8,(document.documentElement.clientWidth-52)/390);f.style.width=390*k+'px';f.style.height=844*k+'px';f.firstElementChild.style.transform='scale('+k+')'});
+  fit();addEventListener('resize',fit);
+}
+</script></body></html>
