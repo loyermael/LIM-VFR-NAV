@@ -7,6 +7,39 @@
     <meta name="apple-mobile-web-app-title" content="L!M Nav" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>L!M VFR Nav</title>
+    <script>
+      // Ouverture pile pendant une mise à jour : l'ancienne page demande des fichiers déjà remplacés et resterait blanche.
+      // On recharge (3 essais au plus par minute) ; si ça ne suffit pas, un message et un bouton. Jamais une fois l'app affichée.
+      (function () {
+        var KEY = "lim.bootRetry", busy = false;
+        function started() { var r = document.getElementById("root"); return !!r && r.childElementCount > 0; }
+        function message() {
+          var r = document.getElementById("root");
+          if (!r || started()) return;
+          var d = document.createElement("div"), p = document.createElement("p"), b = document.createElement("button");
+          d.setAttribute("role", "alert");
+          d.style.cssText = "padding:48px 24px;font:18px/1.5 system-ui,sans-serif;text-align:center";
+          p.textContent = "L'app n'a pas pu s'ouvrir. Tes données sont toujours là. / The app could not open. Your data is still there.";
+          b.textContent = "Recharger / Reload";
+          b.style.cssText = "min-height:56px;padding:0 24px;font:inherit;font-weight:600;cursor:pointer";
+          b.onclick = function () { try { sessionStorage.removeItem(KEY); } catch (e) { /* stockage bloqué */ } location.reload(); };
+          d.append(p, b); r.append(d);
+        }
+        function whenReady(f) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", f); else f(); }
+        window.addEventListener("error", function (e) {
+          var t = e.target, url = t && (t.src || t.href);
+          if (busy || !url || (t.tagName !== "SCRIPT" && t.tagName !== "LINK") || !/\/assets\/index-[^/]+\.(js|css)(\?|$)/.test(url) || started()) return;
+          busy = true;
+          var past;
+          try {
+            past = JSON.parse(sessionStorage.getItem(KEY) || "[]").filter(function (x) { return Date.now() - x < 60000; });
+            if (past.length < 3) sessionStorage.setItem(KEY, JSON.stringify(past.concat(Date.now())));
+          } catch (err) { past = [0, 0, 0]; /* sans mémoire des essais, on ne risque pas une boucle */ }
+          if (past.length >= 3) whenReady(message);
+          else setTimeout(function () { location.reload(); }, 300 + 900 * past.length); // laisse la nouvelle version finir de s'installer
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
