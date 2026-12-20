@@ -1,0 +1,90 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette page NOTAM</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+html:has(body.index){height:auto}body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0;max-width:100%}figcaption{font-weight:600;margin-bottom:8px}
+.frame{overflow:hidden;border:2px solid var(--ink);box-sizing:content-box;max-width:100%}
+.frame iframe{border:0;display:block;transform-origin:0 0}
+.sim{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.m{display:grid;gap:16px;align-content:start}.m p,.m h3,.m h4{margin:0}
+.fresh{display:flex;align-items:center;justify-content:space-between;gap:12px}.fresh span{font-size:16px}.fresh .old{color:var(--caution-ink);font-weight:600}
+/* Un lieu par carte, dans l'ordre du vol ; un NOTAM par ligne */
+.pl{background:var(--field);border:var(--rule-line);border-left:10px solid var(--hair);min-width:0}.pl.hot{border-left-color:var(--caution-ink)}.pl.na{border-left-style:dashed;border-left-color:var(--caution-ink)}
+.pl-h{display:flex;align-items:baseline;gap:12px;padding:12px;flex-wrap:wrap}.m .pl-h h3{font-family:var(--font-text);font-size:20px;font-weight:700;letter-spacing:0;text-transform:none;border:0;padding:0;flex:1;min-width:0}.m .pl-h h3::before,.m .pl-h h3::after{display:none}.pl-h h3 small{font-family:var(--font-mono);font-size:14px;font-weight:400;color:var(--ink-muted);margin-left:8px;white-space:nowrap}.pl-h>span{font-size:14px;color:var(--ink-muted)}
+.pl>p{padding:0 12px 12px;color:var(--ink-muted)}.pl.na>p{color:var(--ink);font-weight:600}
+.nt{border-top:var(--rule-hair)}
+.nt>button{display:grid;grid-template-columns:24px minmax(0,1fr) 20px;gap:2px 12px;align-items:start;width:100%;min-height:56px;padding:12px;border:0;background:none;text-align:left;color:var(--ink);font-family:var(--font-text);font-stretch:normal;font-weight:400;font-size:16px}
+.nt .icon{margin-top:2px}.nt.hot .icon:first-child{color:var(--caution-ink)}.nt b{font-size:18px;line-height:1.25}.nt small{display:block;font-size:14px;color:var(--ink-muted)}
+.nt .tx{grid-column:2/-1;font-family:var(--font-mono);font-size:14px;line-height:1.45;margin-top:4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nt .tx.all{display:block;white-space:pre-wrap}
+.nt dl{margin:0;padding:0 12px 12px 48px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:16px}.nt dt{color:var(--ink-muted)}.nt dd{margin:0;overflow-wrap:anywhere}
+.more{background:var(--field);border:var(--rule-line)}.more>summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;cursor:pointer;font-weight:600}.more>summary span{flex:1}.more>summary small{display:block;font-weight:400;font-size:14px;color:var(--ink-muted)}.more .box{padding:0 12px 12px;display:grid;gap:12px}
+.two{display:grid;gap:16px;align-items:start}.wide .two{grid-template-columns:1fr 1fr}.col{display:grid;gap:16px;align-content:start;min-width:0}
+.sr{display:flex;align-items:center;gap:8px;border:var(--rule-line);background:var(--field);padding:0 12px;min-height:56px}.sr input{border:0;background:none;flex:1;min-width:0;font-size:18px;color:var(--ink);outline-offset:4px}
+</style></head><body><script type="module">
+import { ICON_NODES } from "/src/ui/iconData.ts";
+const I=(n,s=20,x='')=>'<svg class="icon" '+x+' viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(ICON_NODES[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),WIDE=innerWidth>=900;
+const st={v:Q.get('v')||'ok',open:Q.get('o')};
+if(Q.get('n')==='1')document.documentElement.dataset.theme='dark';
+// NOTAM réels reçus de SOFIA-Briefing le 20/12/2026 à 15:34 UTC. hot = mis en premier (piste, carburant, zone, service).
+const N={
+ 'D7192/26':{i:'runway',hot:1,t:'Piste : restriction',u:'Jusqu\'au 4 janvier',e:'UNPAVED RWY 18L/36R CLOSED EXC BASED HEL (SOGGY RWY).',d:'09/12 14:35 → 04/01 16:00'},
+ 'D6046/26':{i:'newspaper',t:'Aérodrome : information',u:'Permanent',e:"VOR 'ROA' POSITION FINDING :\nREAD '110.4' (INSTEAD OF '110.25')\nREF AIP FRANCE AD2 LFHV ATT 01",d:'12/10 07:50 → permanent'},
+ 'R2344/26':{i:'map',hot:1,t:'Zone réglementée temporaire',u:'Jusqu\'au 31 décembre · du sol à 330 ft AGL',e:"TRIGGER NOTAM - AIP SUP 173/26.\nCREATION OF A TEMPORARY RESTRICTED AREA ('ZRT') FOR UNMANNED ACFT\nFLIGHTS OUT OF SIGHT BETWEEN 'VILLEFRANCHE SUR SAONE' AND 'BEAUJEU'\nHOSPITALS.\nTHIS AIP SUP IS AVBL AT WWW.SIA.AVIATION-CIVILE.GOUV.FR",d:'14/08 00:00 → 31/12 23:59',a:'SFC → 330FT AGL',sup:1},
+ 'F2545/26':{i:'layers',t:'TMA : désactivée',u:'Jusqu\'au 24 décembre · horaires à vérifier',e:"'SAINT-YAN' TMA DEACTIVATED.",d:'07/12 15:00 → 24/12 18:00',h:'07 09 14 16 17 21 23 24 1500-1800',a:'FL 27 → FL 85'},
+ 'D7117/26':{i:'layers',t:'TMA : désactivée',u:'Jusqu\'au 24 décembre · horaires à vérifier',e:"'SAINT YAN' TMA DEACTIVATED",d:'07/12 15:00 → 24/12 18:00',h:'07 09 14 16-17 21 23-24 1500-1800'},
+ 'D6250/26':{i:'radio',hot:1,t:'Fréquence : changée',u:'Permanent',e:'8.33KHZ FREQ SWITCH, NEW FREQ :\nSAINT YAN TWR : 122.305MHZ\nREF AIP : AD 2 LFGA COM 01',d:'29/10 00:00 → permanent'},
+ 'D7067/26':{i:'fuel',hot:1,t:'Carburant : non disponible',u:'Jusqu\'au 2 février',e:'UNLEADED 98 NOT AVBL.',d:'02/12 16:08 → 02/02 10:00'},
+ 'P3699/26':{i:'triangle-alert',t:'Obstacle : mis en place',u:'Jusqu\'au 28 février',e:'OBST : 3 MOBILE DRILLS - RDL115/0.18NM ARP LFLM\n- AVG PSN : 461735.2N 0044802.3E\n- HGT : 115FT\n- MAX ELEV : 823FT\n- LGT : DAY AND NIGHT',d:'11/10 23:00 → 28/02 22:00'},
+ 'F2605/26':{i:'cloud',t:'Espace aérien : information',u:'Jusqu\'au 15 mars',e:'AUTO TREND NOT AVBL IN METAR.',d:'15/12 17:40 → 15/03 17:00'},
+ 'F2557/26':{i:'layers',t:'Espace aérien : restriction',u:'Jusqu\'au 7 mai · au-dessus du FL 115',e:"VFR PROHIBITED ABOVE FL115 WITHIN SECTORS MANAGED BY 'PARIS\nCONTROL' EXC SPECIFIC ACTIVITIES AUTHORIZED BY PARIS CTL",d:'07/12 11:44 → 07/05 23:59',a:'FL 115 → FL 195'},
+ 'P1059/26':{i:'triangle-alert',t:'Obstacle : mis en place',u:'Jusqu\'au 1er mars',e:"'LYON LA SAUVEGARDE' HLP :\nCRANE OPR NEARBY 'LA SAUVEGARDE' HOSPITAL\n- RDL 070/0.12NM FATO HLP\n- PSN : 454722.128N 0044722.412E\n- HEIGHT : 181FT\n- ELEV : 1004FT\n- LIGHTING : DAY AND NIGHT.",d:'31/03 00:00 → 01/03 00:00'},
+};
+const nt=(id)=>{const x=N[id],o=st.open===id;return '<div class="nt '+(x.hot?'hot':'')+'"><button data-o="'+id+'" aria-expanded="'+o+'">'+I(x.i,24)+'<span><b>'+x.t+'</b><small>'+x.u+'</small></span>'+I(o?'chevron-up':'chevron-down')+'<span class="tx '+(o?'all':'')+'">'+x.e+'</span></button>'
+ +(o?'<dl><dt>Numéro</dt><dd class="mono">'+id+'</dd><dt>Valable (UTC)</dt><dd>'+x.d+'</dd>'+(x.h?'<dt>Horaires (UTC)</dt><dd>'+x.h+'</dd>':'')+(x.a?'<dt>Altitudes</dt><dd>'+x.a+'</dd>':'')+(x.sup?'<dt>Document</dt><dd><a href="https://www.sia.aviation-civile.gouv.fr/">SUP AIP 173/26 sur le SIA</a></dd>':'')+'</dl>':'')+'</div>'};
+const place=(role,n,c,ids,miss)=>'<section class="pl '+(miss?'na':ids.some(i=>N[i].hot)?'hot':'')+'"><div class="pl-h"><h3>'+n+(c?'<small>'+c+'</small>':'')+'</h3><span>'+role+'</span></div>'+(miss?'<p>NOTAM non reçus pour ce terrain. Vérifie sur SOFIA.</p>':ids.length?ids.map(nt).join(''):'<p>Aucun NOTAM reçu.</p>')+'</section>';
+const answer=(l,t,x,act='')=>'<div class="answer '+l+'" role="status">'+I({caution:'diamond-alert',bad:'triangle-alert',info:'info'}[l],24)+'<b>'+t+'</b><span>'+x+'</span>'+act+'</div>';
+const fresh=(t,old,busy)=>'<div class="fresh"><span class="'+(old?'old':'')+'">'+t+'</span><button class="has-icon" data-a="refresh" '+(busy?'disabled':'')+'>'+I('refresh-cw')+(busy?'Chargement…':'Actualiser')+'</button></div>';
+const more=(ic,t,x,b)=>'<details class="more"><summary>'+I(ic,24)+'<span>'+t+(x?'<small>'+x+'</small>':'')+'</span>'+I('chevron-down')+'</summary>'+b+'</details>';
+const hand=()=>more('clipboard-list','Ajouter des NOTAM à la main','Seulement si le chargement ne marche pas','<div class="box"><textarea class="notam-paste" rows="4" placeholder="Colle les NOTAM ici" aria-label="Colle les NOTAM ici"></textarea><div class="choices"><button class="has-icon">'+I('scroll-text')+'Importer</button><button class="has-icon">'+I('upload')+'Fichier</button></div></div>');
+const src=(d)=>'<p class="src">Source : SOFIA-Briefing (DGAC)'+(d?', reçu le '+d:'')+'. Les titres sont ajoutés par l\'app, le texte est l\'original. Briefing officiel : <a href="https://sofia-briefing.aviation-civile.gouv.fr/">SOFIA</a></p>';
+const flight=(miss)=>'<div class="two"><div class="col">'+place('Départ','Villefranche','LFHV',['D7192/26','D6046/26'])+place('Sur la route','Entre les deux','',['R2344/26','F2545/26'])+'</div><div class="col">'+place('Arrivée','Saint-Yan','LFLN',miss?[]:['D6250/26','D7117/26'],miss)+place('Dégagement','Mâcon','LFLM',['D7067/26','P3699/26'])+place('Dégagement','Roanne','LFLO',[])+'</div></div>'
+ +more('map','Plus loin ou plus haut : 3 NOTAM','Ils touchent ta région, pas directement ton trajet','<div>'+['F2557/26','F2605/26','P1059/26'].map(nt).join('')+'</div>');
+const find='<label class="sr">'+I('search')+'<input placeholder="Code ou nom du terrain" aria-label="Code ou nom du terrain"></label>';
+const V={
+ ok:()=>answer('caution','6 NOTAM pour ton vol','À lire d\'abord : piste à Villefranche, zone sur la route, fréquence à Saint-Yan.')+fresh('Reçus il y a 12 min')+flight()+hand()+src('20/12 à 16:34'),
+ old:()=>answer('bad','NOTAM trop vieux','Reçus il y a 26 h. De nouveaux NOTAM ont pu sortir : vérifie sur SOFIA avant de partir.')+fresh('Pas de réseau',1)+flight()+hand()+src('19/12 à 14:34'),
+ miss:()=>answer('bad','NOTAM incomplets','Saint-Yan n\'a pas été reçu. Actualise, ou vérifie sur SOFIA.')+fresh('Reçus il y a 1 min',1)+flight(true)+hand()+src('20/12 à 16:34'),
+ load:()=>answer('info','Chargement des NOTAM','Toute la France, pour pouvoir les lire ensuite sans réseau.')+fresh('Environ 10 secondes',0,1)+hand()+src(''),
+ fail:()=>answer('bad','NOTAM non reçus','SOFIA ne répond pas. La situation de ton vol est inconnue.','<span class="answer-act"><a class="filebtn has-icon" href="https://sofia-briefing.aviation-civile.gouv.fr/">'+I('newspaper')+'Ouvrir SOFIA</a></span>')+fresh('Jamais reçus',1)+hand()+src(''),
+ noroute:()=>'<div class="emptybox"><h3>Pas encore de route</h3><p>Trace ta route pour voir les NOTAM de ton vol.</p><button class="btn-primary has-icon">'+I('route')+'Tracer une route</button></div>'+fresh('Reçus il y a 12 min')+'<h3>Voir un terrain</h3>'+find+src('20/12 à 16:34'),
+};
+const OLD=()=>'<div class="answer caution">'+I('diamond-alert',24)+'<b>Aucun NOTAM importé</b><span>La situation du vol est inconnue.</span></div><textarea class="notam-paste" rows="4" placeholder="Colle les NOTAM ici" aria-label="Colle les NOTAM ici"></textarea><div class="choices"><button class="btn-primary has-icon" disabled>'+I('scroll-text')+'Importer</button><button class="has-icon">'+I('upload')+'Fichier</button></div><p class="src">NOTAM automatiques : ajoute ta clé dans Réglages › Connexions.</p><h3>Terrains du vol</h3><div class="infolist">'+[['LFHV','Villefranche','départ'],['LFLN','Saint-Yan','arrivée'],['LFLM','Mâcon','dégagement'],['LFLO','Roanne','dégagement']].map(([c,n,r])=>'<div class="inforow"><span><b class="mono">'+c+'</b> '+n+'</span><small>'+r+'</small></div>').join('')+'</div>';
+const tabs=()=>'<nav class="tabs">'+[['route','Route'],['clipboard-list','Log'],['fuel','Carburant'],['layers','Espaces'],['scroll-text','NOTAM']].map(([i,t])=>'<button class="tabbtn"'+(t==='NOTAM'?' aria-current="page"':'')+'>'+I(i)+'<span>'+t+'</span></button>').join('')+'</nav>';
+const bar=()=>'<nav class="toolbar">'+(WIDE?[['navigation','Direct'],['route','Route'],['plane','Avion'],['cloud-sun','Météo'],['timer','Vol'],['file-text','Docs'],['database','Données'],['settings','Réglages']]:[['navigation','Direct'],['route','Route'],['ellipsis','Plus']]).map(([i,l])=>'<button class="has-icon" aria-pressed="'+(l==='Route')+'">'+I(i)+l+'</button>').join('')+'</nav>';
+function draw(keep){const y=document.querySelector('.screen')?.scrollTop||0,was=st.v==='before';document.body.className=WIDE?'wide':'';
+  document.body.innerHTML='<div class="app">'+bar()+'<div class="stage"><section class="screen"><header class="screen-head"><button class="has-icon icon-only" aria-label="Retour">'+I('arrow-left')+'</button><div class="sh-titles"><h2>Route</h2><div class="sh-sub">'+(st.v==='noroute'?'Aucune route':'Villefranche → Saint-Yan · départ 14:00')+'</div></div></header><div class="navscreen '+(was?'':'m')+'">'+(was?OLD():V[st.v]())+'</div>'+tabs()+'</section></div></div>';
+  if(keep)document.querySelector('.screen').scrollTop=y}
+const act=a=>{if(a==='night')document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';else if(a==='refresh'){const was=st.v;st.v='load';draw();setTimeout(()=>{st.v=was==='noroute'?was:'ok';draw()},1200)}else if(V[a]){st.v=a;st.open=null;draw()}};
+if(S){draw();document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{o,a}=b.dataset;if(o){const d=[...document.querySelectorAll('details')].map(x=>x.open);st.open=st.open===o?null:o;draw(true);document.querySelectorAll('details').forEach((x,i)=>x.open=d[i])}else if(a)act(a)});addEventListener('message',e=>{if(e.origin===location.origin&&typeof e.data==='string')act(e.data)})}
+else{
+  document.body.className='index';
+  const fig=(q,w,h,k,c,id='')=>'<figure><figcaption>'+c+'</figcaption><div class="frame"><iframe '+(id?'id="'+id+'" ':'')+'title="'+c+'" src="design-notam.html?s=1&'+q+'" data-k="'+k+'" style="width:'+w+'px;height:'+h+'px"></iframe></div></figure>';
+  const row=(t,l,f)=>'<section><h2>'+t+'</h2><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+f.join('')+'</div></section>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Nouvelle page NOTAM</h1><p>Maquette à valider. Les NOTAM sont de vrais NOTAM reçus de SOFIA le 20 décembre 2026. Le vol est un exemple : ne t\'en sers pas pour voler.</p>'
+  +row('1. Essaie toi-même',['Touche un NOTAM pour l\'ouvrir.','Les boutons montrent ce que tu verrais si quelque chose ne va pas.'],['<div style="max-width:100%"><div class="sim">'+[['ok','Tout va bien'],['old','Trop vieux'],['miss','Un terrain manque'],['fail','SOFIA en panne'],['night','Jour / nuit']].map(([a,l])=>'<button data-m="'+a+'">'+l+'</button>').join('')+'</div>'+fig('v=ok',390,844,.8,'Téléphone','demo')+'</div>'])
+  +row('2. Les NOTAM arrivent tout seuls',['Plus rien à coller. L\'ajout à la main est rangé en bas, en secours.','Les terrains sont dans l\'ordre du vol, puis les dégagements.','Le nombre en haut compte le départ, la route et l\'arrivée.'],[fig('v=before',390,844,.8,'Avant'),fig('v=ok',390,2050,.8,'Après, page entière')])
+  +row('3. Un NOTAM ouvert',['Le titre simple est fait par l\'app à partir du code officiel. Le texte reste l\'original, en anglais.','Les horaires et les altitudes sont ceux du NOTAM.'],[fig('v=ok&o=R2344/26',390,1250,.8,'Zone sur la route ouverte')])
+  +row('4. Quand ça ne marche pas',['L\'app ne dit jamais « rien à signaler » : elle dit ce qu\'elle n\'a pas reçu.'],[fig('v=old',390,844,.8,'Trop vieux'),fig('v=miss',390,1500,.8,'Un terrain manque'),fig('v=fail',390,844,.8,'SOFIA en panne')])
+  +row('5. Premier chargement et sans route',[],[fig('v=load',390,844,.8,'Premier chargement'),fig('v=noroute',390,844,.8,'Sans route')])
+  +row('6. Nuit et grand écran',[],[fig('v=ok&n=1',390,844,.8,'Nuit'),fig('v=ok',1180,820,.5,'Tablette ou ordinateur')]));
+  document.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>document.getElementById('demo').contentWindow.postMessage(x.dataset.m,location.origin));
+  const fit=()=>document.querySelectorAll('iframe').forEach(i=>{const w=parseInt(i.style.width),h=parseInt(i.style.height),k=Math.min(+i.dataset.k,(document.documentElement.clientWidth-52)/w),f=i.parentElement;f.style.width=w*k+'px';f.style.height=h*k+'px';i.style.transform='scale('+k+')'});
+  fit();addEventListener('resize',fit);
+}
+</script></body></html>
