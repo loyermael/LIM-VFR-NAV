@@ -30,17 +30,17 @@ export function AdMenu(p: {
     { key: "route", label: T("ad.route"), icon: "map-pin-plus", action: p.onAddToRoute },
   ];
   return (
-    <div className="admenu" style={{ left: p.x, top: p.y }} role="menu" aria-label={`${p.airfield.icao ?? p.airfield.name}`}>
-      <button className="adcenter" onClick={p.onClose} aria-label={T("close")}>{p.airfield.icao ?? "AD"}</button>
+    <div className="fieldmenu" style={{ left: p.x, top: p.y }} role="menu" aria-label={`${p.airfield.icao ?? p.airfield.name}`}>
+      <button className="fieldmenu-center" onClick={p.onClose} aria-label={T("close")}>{p.airfield.icao ?? "AD"}</button>
       {items.map((it, i) => (
         <button
           key={it.key}
           role="menuitem"
-          className={`adbtn adpos${i}${it.on ? " on" : ""}${it.off ? " dim" : ""}${it.primary ? " adprimary" : ""}`}
+          className={`fieldmenu-btn fieldmenu-pos${i}${it.on ? " on" : ""}${it.off ? " dim" : ""}${it.primary ? " fieldmenu-main" : ""}`}
           onClick={it.action}
         >
-          <span className="adicon"><Icon name={it.icon} size={24} /></span>
-          <span className="adlabel">{it.label}</span>
+          <span className="fieldmenu-icon"><Icon name={it.icon} size={24} /></span>
+          <span className="fieldmenu-label">{it.label}</span>
         </button>
       ))}
     </div>
@@ -84,10 +84,10 @@ export function AdInfo(p: {
   const docs = p.docs.filter((x) => a.icao && x.icao === a.icao);
   const keys = ["Altitude", "Pistes", "Fréquences", "Accès"].filter((k) => d[k] !== undefined);
   return (
-    <aside className="sheet adinfo" aria-label={a.icao ?? a.name}>
+    <aside className="sheet fieldinfo" aria-label={a.icao ?? a.name}>
       <header>
         <h2>{a.icao ? `${a.icao} · ` : ""}{a.name}</h2>
-        <div className="adhead-actions">
+        <div className="sheethead-actions">
           <Button role="primary" icon="navigation" onClick={p.onDirect}>{T("ad.direct")}</Button>
           <Button size="prep" icon="x" aria-label={T("close")} onClick={p.onClose} />
         </div>

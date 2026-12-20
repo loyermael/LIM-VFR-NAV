@@ -295,18 +295,18 @@ table.navlog tr.now td { font-weight: 700; background: var(--paper-2); }
 .rawbox summary { cursor: pointer; font-family: var(--font-text); font-size: var(--fs-14); color: var(--ink-muted); padding: var(--sp-3) 0; }
 
 /* Menu rond autour d'un terrain */
-.admenu { position: absolute; z-index: 4; width: 0; height: 0; }
-.admenu .adcenter { position: absolute; transform: translate(-50%, -50%); min-width: 56px; min-height: 56px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-family: var(--font-mono); font-weight: 700; border: 3px solid var(--ink); padding: 0 var(--sp-2); }
-.admenu .adbtn { position: absolute; transform: translate(-50%, -50%); width: 84px; min-height: 64px; border-radius: var(--r); display: grid; place-items: center; gap: 0; padding: var(--sp-1); background: var(--paper); border: 2px solid var(--ink); box-shadow: var(--shadow-pop); }
-.admenu .adicon { font-weight: 800; font-size: 20px; line-height: 1; }
-.admenu .adlabel { font-size: var(--fs-12); font-weight: 600; }
-.admenu .adbtn.on { background: var(--ink); color: var(--on-ink); box-shadow: none; }
-.admenu .adbtn.dim { opacity: 0.6; }
-.admenu .adpos0 { left: 0; top: -78px; }
-.admenu .adpos1 { left: 88px; top: 0; }
-.admenu .adpos2 { left: -88px; top: 0; }
-.admenu .adpos3 { left: 0; top: 78px; }
-.adinfo { max-height: 70%; overflow: auto; }
+.fieldmenu { position: absolute; z-index: 4; width: 0; height: 0; }
+.fieldmenu .fieldmenu-center { position: absolute; transform: translate(-50%, -50%); min-width: 56px; min-height: 56px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-family: var(--font-mono); font-weight: 700; border: 3px solid var(--ink); padding: 0 var(--sp-2); }
+.fieldmenu .fieldmenu-btn { position: absolute; transform: translate(-50%, -50%); width: 84px; min-height: 64px; border-radius: var(--r); display: grid; place-items: center; gap: 0; padding: var(--sp-1); background: var(--paper); border: 2px solid var(--ink); box-shadow: var(--shadow-pop); }
+.fieldmenu .fieldmenu-icon { font-weight: 800; font-size: 20px; line-height: 1; }
+.fieldmenu .fieldmenu-label { font-size: var(--fs-12); font-weight: 600; }
+.fieldmenu .fieldmenu-btn.on { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+.fieldmenu .fieldmenu-btn.dim { opacity: 0.6; }
+.fieldmenu .fieldmenu-pos0 { left: 0; top: -78px; }
+.fieldmenu .fieldmenu-pos1 { left: 88px; top: 0; }
+.fieldmenu .fieldmenu-pos2 { left: -88px; top: 0; }
+.fieldmenu .fieldmenu-pos3 { left: 0; top: 78px; }
+.fieldinfo { max-height: 70%; overflow: auto; }
 
 /* Données : packages */
 .pkg { border: var(--rule-line); padding: var(--sp-3); margin-bottom: var(--sp-3); background: var(--paper); display: grid; gap: var(--sp-2); }
@@ -406,9 +406,9 @@ input.mini { width: 100%; min-width: 0; height: var(--h-touch); border: var(--ru
 .export-row { gap: var(--sp-2); }
 .notam-group { display: grid; gap: var(--sp-2); }
 .notam-group > h3 { margin-bottom: 0; }
-.notam-ad { display: grid; gap: var(--sp-1); border-top: var(--rule-hair); padding-top: var(--sp-2); }
-.notam-ad-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; }
-.notam-ad p { margin: 0; }
+.notam-field { display: grid; gap: var(--sp-1); border-top: var(--rule-hair); padding-top: var(--sp-2); }
+.notam-field-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; }
+.notam-field p { margin: 0; }
 
 /* Débordements à 320-375 px : les libellés longs passent à la ligne au lieu d'élargir leur colonne. */
 .screen > * { min-width: 0; }
@@ -483,7 +483,7 @@ button.row { text-align: left; }
 .kind-piste { --kind: var(--cat-piste); }
 .wx-card.kind-notam, .wx-card.kind-meteo { border-left: 6px solid var(--kind); padding-left: var(--sp-2); }
 .sheet dl .kind-piste { border-left: 6px solid var(--kind); padding-left: var(--sp-2); }
-.notam-ad { border-left: 6px solid var(--cat-notam); padding-left: var(--sp-2); }
+.notam-field { border-left: 6px solid var(--cat-notam); padding-left: var(--sp-2); }
 
 /* Information neutre (source, date, cycle) : barre bleue + carré « i ». */
 .infonote { border-left: 6px solid var(--info); padding-left: var(--sp-2); }
@@ -497,12 +497,12 @@ button.row { text-align: left; }
 .stat-caution { font-family: var(--font-mono); font-weight: 600; color: var(--zone-warn); }
 
 /* Menu rond : « Direct » porte l'action principale (jaune) ; le centre n'est qu'un repère neutre. */
-.admenu .adcenter { background: var(--field); color: var(--ink); border: 3px solid var(--ink); }
-.admenu .adprimary { background: var(--brand); color: var(--on-brand); border-color: var(--ink); }
-.admenu .adbtn.dim { cursor: not-allowed; }
+.fieldmenu .fieldmenu-center { background: var(--field); color: var(--ink); border: 3px solid var(--ink); }
+.fieldmenu .fieldmenu-main { background: var(--brand); color: var(--on-brand); border-color: var(--ink); }
+.fieldmenu .fieldmenu-btn.dim { cursor: not-allowed; }
 
 /* Feuille Infos : Direct dans l'en-tête, pistes et fréquences une par ligne, radio principale en plus grand. */
-.adhead-actions { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.sheethead-actions { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 .sheet dd .dd-line { display: block; }
 .sheet dd .dd-main { font-size: var(--fs-20); }
 
@@ -578,7 +578,7 @@ button.icon-only.btn-prep { min-width: var(--h-prep); }
 .sheet dt { display: flex; align-items: center; gap: var(--sp-1); }
 .badge, .route-badge { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .secttitle { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.adicon { display: grid; place-items: center; }
+.fieldmenu-icon { display: grid; place-items: center; }
 
 /* Icônes de catégorie (couleur de la catégorie) et notes d'information (bleu). */
 .kind-icon { color: var(--kind); align-self: center; }

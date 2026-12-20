@@ -620,7 +620,7 @@ export function PointSheet(p: {
     <aside className="sheet" aria-label={T("nav.points")}>
       <header>
         <h2>{p.index + 1} · {pt.name}</h2>
-        <div className="adhead-actions">
+        <div className="sheethead-actions">
           <Button role="primary" icon="navigation" onClick={() => { p.onDirect(p.index); p.onClose(); }}>{T("nav.point.direct")}</Button>
           <Button size="prep" icon="x" aria-label={T("close")} onClick={p.onClose} />
         </div>

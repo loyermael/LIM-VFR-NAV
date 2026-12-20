@@ -128,8 +128,8 @@ export function NotamTab(p: {
       return <p className="notam-empty" key={`${role}-${icao}`}><b>{icao}</b> <span className="muted small">{adName(icao)}</span> {emptyMark()}</p>;
     }
     return (
-      <div className="notam-ad" key={`${role}-${icao}`}>
-        <div className="notam-ad-head"><b>{icao}</b> <span className="muted small">{adName(icao)}</span></div>
+      <div className="notam-field" key={`${role}-${icao}`}>
+        <div className="notam-field-head"><b>{icao}</b> <span className="muted small">{adName(icao)}</span></div>
         {list.length === 0 ? <p className="muted small">{T("notam.none")}</p> : list.map((r) => <NotamCard key={r.notam.id} lang={p.lang} n={r.notam} role={r.role} />)}
       </div>
     );
