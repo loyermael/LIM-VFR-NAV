@@ -1474,13 +1474,6 @@ export function App() {
 
         {mapActive && (
           <div className="maptop">
-          {/* Cockpit silencieux : rien tant que le GPS est bon, et jamais la même alerte deux fois (bannière ou pastille). */}
-          {status !== "ok" && !banner?.gps && (
-          <div className={`gps-chip gps-${status === "lost" ? "lost" : status === "none" ? "none" : "weak"}`}>
-            <span className="dot" aria-hidden="true" />
-            {T(status === "lost" ? "gps.chip.lost" : status === "none" ? "gps.chip.none" : "gps.chip.weak")}
-          </div>
-          )}
             {!isPreview && activeRoute && (
           <div className="routechip-wrap">
             <button className="routechip" aria-haspopup="menu" aria-expanded={chipOpen} onClick={() => setChipOpen((o) => !o)}>
@@ -1495,6 +1488,13 @@ export function App() {
             )}
           </div>
             )}
+          {/* Cockpit silencieux : rien tant que le GPS est bon, et jamais la même alerte deux fois (bannière ou pastille). */}
+          {status !== "ok" && !banner?.gps && (
+          <div className={`gps-chip gps-${status === "lost" ? "lost" : status === "none" ? "none" : "weak"}`}>
+            <span className="dot" aria-hidden="true" />
+            {T(status === "lost" ? "gps.chip.lost" : status === "none" ? "gps.chip.none" : "gps.chip.weak")}
+          </div>
+          )}
             {!phone && gpsBanner}
           </div>
         )}

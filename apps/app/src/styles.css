@@ -594,7 +594,9 @@ button.icon-only.btn-prep { min-width: var(--h-prep); }
 .maptop > * { pointer-events: auto; }
 .maptop .gps-chip { position: static; flex: none; }
 /* La rangée est large mais invisible : elle laisse passer les clics vers la carte, seul le bouton les prend. */
-.maptop .routechip-wrap { position: static; flex: 1 1 0; min-width: 0; pointer-events: none; }
+/* Toujours la route à gauche, l'état du GPS à sa droite ; le menu s'ouvre dessous sans rien pousser. */
+.maptop .routechip-wrap { position: relative; left: auto; right: auto; top: auto; z-index: 4; flex: 0 1 auto; min-width: 0; pointer-events: none; }
+.maptop .routechip-menu { position: absolute; left: 0; top: 100%; } .maptop:has(.routechip-menu) { z-index: 5; }
 
 /* Liste des routes : le bouton de la route active (« Désactiver ») est jaune comme « Activer » ; les deux ont la même taille. */
 .route-actions > button:first-child { width: 136px; min-height: var(--h-touch); justify-content: center; padding: 0 var(--sp-2); }
@@ -1553,6 +1555,5 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .maptop .banner.gpsmsg > span:not(.banner-more) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .maptop .banner.gpsmsg .banner-more { margin-left: 0; }
 .maptop .banner.gpsmsg .banner-x { width: 32px; min-height: 32px; }
-.maptop:has(.gpsmsg) .routechip-wrap { flex: 0 1 auto; }
 /* Le nom de la route part toujours du bord gauche. Fenêtre peu haute : les boutons qui monteraient jusqu'à lui passent dans une 2e colonne. */
 @media (min-width: 601px) { .mapctl:not(.mapctl-r) { max-height: calc(100% - 36px - 3 * var(--sp-3)); flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; overflow: visible; } }
