@@ -67,7 +67,7 @@ Uniquement des couleurs de la charte Debrief, jamais de couleur en dur :
 **Décision finale : une seule couleur pour tous les chiffres** (une première version avait une couleur par famille, écartée par l'utilisateur). Jeton `--data-figure` dans `tokens.css` : bleu marine très sombre `#0a2a66` en jour (contraste 13,1:1 sur le fond de la grille ; l'encre fait 16,9:1), bleu pâle `#c7dcff` en nuit (13,3:1). Un premier bleu plus clair (`#2f5f9a`, 6,2:1) a été écarté : il se voyait moins que le noir. La couleur ajoute une teinte mais retire du contraste ; le tout noir reste disponible dans Réglages. Sur une case ouverte (fond jaune) le chiffre repasse en sombre. Réglages → « Chiffres de vol » permet de revenir au tout noir. Pour changer la couleur : une seule ligne à modifier.
 
 ### Fond (09/11/2026)
-Le défaut est le fond **crème** de la charte (`--paper` `#F3F1EA`) partout. Le mode nuit (fond encre) n'est jamais activé de lui-même : le pilote le choisit par le bouton lune / soleil sous « Calques » ou dans Réglages, et l'appareil garde ce choix.
+Le défaut est le fond **crème** de la charte (`--paper` `#F3F1EA`) partout. Le mode nuit (fond encre) n'est jamais activé de lui-même : le pilote le choisit en haut de « Calques » ou dans Réglages, et l'appareil garde ce choix.
 
 ## En vol : nuit, ligne de vol, alertes (validé sur maquette le 19/12/2026)
 Maquette avant / après : `apps/app/design-vol.html`.
@@ -80,7 +80,7 @@ Maquette avant / après : `apps/app/design-vol.html`.
 Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Téléphone couché** (`LANDSCAPE` dans `App.tsx`, même condition dans `styles.css`) : instruments en colonne à droite (252 px), boutons de carte de 48 px en deux colonnes, fiches ouvertes sur le côté, Docs / Données / Réglages dans « Plus » (aussi sur tablette en portrait, jusqu'à 1020 px).
 - **Un seul panneau à la fois** : toute ouverture passe par `closePanels()`. Sur écran large, « Calques » prend la place du panneau Route, qui revient à la fermeture.
-- **Boutons de carte et fiches** (`mapLayout.ts`) : les boutons remontent au-dessus de la fiche ; si la place manque, la colonne se réduit (zoom, centrer, orientation, puis centrer et orientation, puis rien), jamais un bouton coupé.
+- **Boutons de carte et fiches** (`mapLayout.ts`) : les boutons remontent au-dessus de la fiche ; si la place manque, la colonne se réduit (centrer et orientation, puis rien), jamais un bouton coupé.
 - **Alerte GPS une seule fois** : bannière jusqu'à ce qu'on la touche, puis pastille ; un changement d'état du GPS ramène la bannière. Jamais de disparition automatique.
 - **Instruments** : libellés courts sur une ligne ; la référence d'altitude (QNH, BARO, GPS) est sous la valeur et toujours affichée.
 - **Bouton indisponible** : neutre, en pointillés, jamais jaune pâle ; dire la raison à côté quand elle n'est pas évidente. Fermer : 48 px. Texte : 12 px minimum. Pas de barre pour un seul onglet.
@@ -88,7 +88,7 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 ## Altitude mini et jeux de chiffres (20/12/2026, maquette `apps/app/design-altitude.html`)
 - **Z min dans le Log** : rouge si l'altitude prévue est sous la Z min saisie, orange s'il reste moins de 300 ft (JUGÉ) ; toujours un symbole et une phrase en haut du Log en plus de la couleur. Rien sans saisie, rien pour la descente finale vers l'arrivée. Une saisie illisible (« FL030 ») est dite, jamais ignorée en silence.
 - **Z min attachée à sa branche** : rangée par ses deux points (pas par numéro) et avec son unité ; une branche nouvelle est annoncée « Z min à saisir » dès que la route en a déjà une. Convertie en arrondissant au-dessus.
-- **Deux jeux de chiffres** : bouton « 1/2 » en bas à droite de la carte ou glissement horizontal sur les chiffres ; le choix est gardé. Prochain point et altitude ne changent jamais de place, ni les cases de hauteur. Jeu 2 : UTC, heure locale, altitude prévue (et Z min), arrivée.
+- **Deux jeux de chiffres** : glissement horizontal sur la carte (quand elle suit l'avion) ou sur les chiffres, ou appui sur les deux points en bas ; le choix est gardé. Prochain point et altitude ne changent jamais de place, ni les cases de hauteur. Jeu 2 : UTC, heure locale, altitude prévue (et Z min), arrivée.
 - **Heure d'arrivée** : distance restante à la vitesse sol du moment ; `---` sous 20 kt.
 - Le bouton s'efface quand une fiche est ouverte, et quand le profil est affiché sur un téléphone couché ; le glissement reste possible.
 
@@ -109,3 +109,11 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Avion** : la liste d'abord, sans onglets. Fiche et Centrage apparaissent quand un avion est ouvert ; son immatriculation est le titre et « Retour » ramène à la liste.
 - **Chronos** (`ChronoSheet.tsx`) : sur la carte, bouton à côté du crayon et du profil. Le bouton montre le temps quand un chrono tourne ; fermer le panneau n'arrête rien. Plus rien dans « Mes vols ».
 - **Mes vols** (bouton Vol, maquette `apps/app/design-carnet.html`, calculs `logbook.ts`) : la page s'ouvre sur le carnet, sans onglets. Chaque durée est écrite en heures et minutes **et en centièmes d'heure**. Temps de vol = décollage → atterrissage, sans le roulage ; les totaux additionnent les minutes entières puis convertissent. L'avion, la route active et le temps prévu sont recopiés dans le vol au décollage. Le prévu n'est comparé au réel que si les deux bouts de la route sont à moins de 5 km du décollage et de l'atterrissage. Simulations et essais au sol : gardés, jamais comptés. Vols non synchronisés (appareil seulement, compris dans la sauvegarde).
+
+## Carte allégée (validée sur maquette le 20/12/2026, `design-carte.html`)
+
+- **Gestes** (`mapGestures.ts`, idée de XCSoar, sans son code GPL) : quand la carte suit l'avion, un doigt vers le haut ou le bas zoome, à gauche ou à droite change les chiffres. Carte déplacée : un doigt la déplace. Deux doigts : zoom sur l'avion, puis carte libre si la main bouge de plus de 40 px. Souris : molette = zoom, glisser = déplacer. Pendant le tracé, la carte ne suit pas l'avion.
+- **Boutons cachés** : un appui hors d'un terrain les montre 6 s. Toujours visibles : alertes, nom de la route, chrono qui tourne, « Centrer » (seulement si la carte a quitté l'avion), tracé en cours. Au clavier, la touche Tab les fait apparaître.
+- **Vu de loin** (`declutter.ts`) : trois niveaux, seuils aux zooms 6,4 et 7,6. À partir de 7,6 rien n'est retiré. En dessous, un message donne le nombre de zones cachées ; les zones traversées par la route restent (sauf les SIV). Seul le dessin change : alertes et fiche du double appui gardent tous les espaces. Réglage « Alléger la carte vue de loin » dans Calques.
+- **Suivi de l'avion** : la première position ouvre la carte au zoom 8,5, où aucune zone n'est cachée.
+- Échelle en milles nautiques en bas à droite. Mode d'emploi montré une fois, puis depuis Calques › « Revoir les gestes ».

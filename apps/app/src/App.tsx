@@ -61,6 +61,8 @@ import { decodeZmin, loadLogForm, migrateZmin, parseZmin, saveLogForm, vpKey, zm
 import { deleteOverlay, loadOverlays, readOverlayFile, saveOverlay, type Overlay } from "./overlays";
 import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSource } from "./positionSource";
 import { ChronoSheet } from "./ChronoSheet";
+import { hiddenCount, loadHintSeen, loadMapLight, saveHintSeen, saveMapLight, type DetailLevel, type MapArea } from "./declutter";
+import { MapHint } from "./MapHint";
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
@@ -159,6 +161,10 @@ function useMedia(query: string): boolean {
 /** Téléphone en portrait (≤ 600 px) : les écrans rares passent derrière un bouton « Plus ». */
 const PHONE = "(max-width: 600px)";
 /** Téléphone couché : instruments en colonne à droite, bibliothèque et réglages dans « Plus ». Même condition que dans styles.css. */
+/** Écran tactile : le mode d'emploi parle de doigts, sinon de souris. */
+const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+/** Durée d'affichage des boutons de la carte après un appui. */
+const MAP_UI_MS = 6000;
 const LANDSCAPE = "(orientation: landscape) and (min-width: 601px) and (max-width: 1000px) and (max-height: 500px)";
 
 export function App() {
@@ -275,7 +281,28 @@ export function App() {
   const [geoid, setGeoid] = useState<Geoid | null>(null);
   const [follow, setFollow] = useState(true);
   const [orientation, setOrientation] = useState<Orientation>("north");
-  const [zoomCommand, setZoomCommand] = useState({ delta: 0, nonce: 0 });
+  /** Carte allégée vue de loin, et ce que la carte montre en ce moment. */
+  const [mapLight, setMapLightState] = useState(loadMapLight);
+  const setMapLight = (on: boolean) => { setMapLightState(on); saveMapLight(on); };
+  const [mapView, setMapView] = useState<{ level: DetailLevel; area: MapArea } | null>(null);
+  /** Boutons de la carte : cachés, un appui les montre quelques secondes (`n` relance le délai à chaque appui sur l'un d'eux). */
+  const [mapUi, setMapUi] = useState({ on: false, n: 0 });
+  useEffect(() => {
+    if (!mapUi.on) return;
+    const id = window.setTimeout(() => setMapUi({ on: false, n: 0 }), MAP_UI_MS);
+    return () => window.clearTimeout(id);
+  }, [mapUi]);
+  const [mapHint, setMapHint] = useState(() => !loadHintSeen());
+  // On trace sur une carte immobile : le doigt la déplace, l'appui ajoute un point.
+  useEffect(() => { if (editMode) setFollow(false); }, [editMode]);
+  /** Petit message bref au milieu de la carte (« Zoom avant », « Chiffres 2/2 »). */
+  const [mapSay, setMapSay] = useState<{ text: string; n: number } | null>(null);
+  const sayOnMap = (text: string) => setMapSay((s) => ({ text, n: (s?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!mapSay) return;
+    const id = window.setTimeout(() => setMapSay(null), 900);
+    return () => window.clearTimeout(id);
+  }, [mapSay]);
   const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [overlayError, setOverlayError] = useState<string | null>(null);
   const [details, setDetails] = useState<TappedFeature[] | null>(null);
@@ -596,6 +623,11 @@ export function App() {
     setDetails(null);
     setSelectedPoint(null);
     setAdInfo(null);
+  };
+  /** Appui hors d'un terrain : s'il ferme un menu, il ne fait que cela ; sinon il montre ou cache les boutons. */
+  const onEmptyTap = () => {
+    if (adMenu || chipOpen) return;
+    setMapUi((u) => (u.on ? { on: false, n: 0 } : { on: true, n: 1 }));
   };
   const onAirfieldTap = (h: { id: string; x: number; y: number } | null) => {
     if (!h) return setAdMenu(null);
@@ -1102,6 +1134,16 @@ export function App() {
     () => ((onSpacesTab || stripVisible) && route && route.points.length >= 2 && visibleAirspaces.length > 0 ? airspacesAlongRoute(route, visibleAirspaces.filter((x) => !isDroneZone(x))) : []),
     [onSpacesTab, stripVisible, route, visibleAirspaces],
   );
+  /** Espaces traversés par la route : dessinés à toutes les échelles. Calculés seulement quand la carte est vue de loin (les SIV, immenses, sont laissés de côté). */
+  const mapFar = mapLight && (mapView?.level ?? 2) < 2;
+  const routeSpaceIds = useMemo(
+    () => (mapFar && route && route.points.length >= 2 ? airspacesAlongRoute(route, visibleAirspaces.filter((x) => x.type !== 33 && x.type !== 10 && !isDroneZone(x))).map((h) => h.airspace.id) : []),
+    [mapFar, route, visibleAirspaces],
+  );
+  const mapHidden = useMemo(
+    () => (mapFar && showAsp && mapView ? hiddenCount(visibleAirspaces, mapView.level, new Set(routeSpaceIds), mapView.area, ceiling) : 0),
+    [mapFar, showAsp, mapView, visibleAirspaces, routeSpaceIds, ceiling],
+  );
   /** Curseur de l'onglet Espaces : distance le long de la route (m), partagée entre le profil et la carte (survol dans les deux sens). */
   const [cursorM, setCursorMState] = useState<number | null>(null);
   const setCursorM = (d: number | null) => setCursorMState((prev) => (d === null || prev === null ? d : Math.abs(d - prev) < 60 ? prev : d));
@@ -1362,7 +1404,7 @@ export function App() {
     { id: null, label: T("cell.planned"), value: plannedAlt === null ? "---" : formatQuantity("altitude", prefs, plannedAlt), unit: unitLabel("altitude", prefs), sub: plannedMin !== null && !Number.isNaN(plannedMin) ? `${T("cell.min")} ${Math.ceil(plannedMin)}` : undefined },
     { id: null, label: T("cell.arrival"), value: arrival === null ? "---" : clockText(arrival, false), unit: T("cell.localUnit"), sub: onRoute ? ahead[ahead.length - 1]?.name : targetPoint?.name },
   ];
-  const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); };
+  const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); sayOnMap(`${T("bar.page")} ${n + 1}/2`); };
 
   const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
@@ -1436,12 +1478,12 @@ export function App() {
   const chronoText = cd.endsAt !== null ? hms(cdRemaining(cd, now)) : sw.startedAt !== null ? hms(swElapsed(sw, now)) : null;
   const drawTools = (
     <>
-      <button aria-pressed={editMode} aria-label={T("tool.draw")} title={T("tool.draw")} onClick={() => setEditMode((v) => !v)}><Icon name="pencil" size={24} /></button>
+      <button aria-pressed={editMode} aria-label={T("tool.draw")} title={T("tool.draw")} className={editMode ? "keep" : undefined} onClick={() => setEditMode((v) => !v)}><Icon name="pencil" size={24} /></button>
       <button aria-pressed={flightProfile.on} aria-label={T("fp.show")} title={T("fp.show")} onClick={() => setFlightProfile({ on: !flightProfile.on })}><Icon name="chart-line" size={24} /></button>
     </>
   );
   const chronoBtn = (
-    <button className={chronoText ? "chronobtn on" : "chronobtn"} aria-pressed={chronoOpen} aria-label={chronoText ? `${T("fb.timers")} : ${chronoText}` : T("fb.timers")} title={T("fb.timers")} onClick={() => { const was = chronoOpen; closePanels(); setChronoOpen(!was); }}><Icon name="timer" size={24} />{chronoText && <span>{chronoText}</span>}</button>
+    <button className={chronoText ? "chronobtn on keep" : "chronobtn"} aria-pressed={chronoOpen} aria-label={chronoText ? `${T("fb.timers")} : ${chronoText}` : T("fb.timers")} title={T("fb.timers")} onClick={() => { const was = chronoOpen; closePanels(); setChronoOpen(!was); }}><Icon name="timer" size={24} />{chronoText && <span>{chronoText}</span>}</button>
   );
 
   return (
@@ -1508,7 +1550,11 @@ export function App() {
           ceilingFL={ceiling}
           onDoubleTap={onDoubleTap}
           onAirfieldTap={onAirfieldTap}
-          zoomCommand={zoomCommand}
+          light={mapLight}
+          keepIds={routeSpaceIds}
+          onView={setMapView}
+          onEmptyTap={onEmptyTap}
+          onGesture={(g) => { if (g === "page") swapBar(); else sayOnMap(T(g === "zoomIn" ? "map.zoomIn" : "map.zoomOut")); }}
           replay={replayMap}
           docCharts={docCharts}
           renderDocHires={renderDocHires}
@@ -1638,24 +1684,21 @@ export function App() {
 
         {mapActive && (
           <>
+            <div className={mapUi.on || editMode ? "mapui" : "mapui quiet"} onClickCapture={() => setMapUi((u) => (u.on ? { on: true, n: u.n + 1 } : u))}>
             <button className="layersbtn" aria-pressed={drawer} aria-label={T("layers.title")} title={T("layers.title")} aria-expanded={drawer} onClick={() => { closePanels(); setDrawer(!drawer); }}>
               <Icon name="layers" size={24} />
             </button>
-            <button className="nightbtn" aria-label={T(theme === "day" ? "theme.toNight" : "theme.toDay")} title={T(theme === "day" ? "theme.toNight" : "theme.toDay")} onClick={toggleTheme}>
-              <Icon name={theme === "day" ? "moon" : "sun"} size={24} />
-            </button>
-            <button className="swapbtn has-icon" aria-label={`${T("bar.swap")} (${barSet + 1}/2)`} title={T("bar.swap")} onClick={swapBar}><Icon name="arrow-left-right" size={20} />{barSet + 1}/2</button>
             {landscape && <div className="mapctl mapctl-r">{drawTools}</div>}
             {ctl !== "none" && <div className="mapctl" style={sheetBox ? { bottom: sheetBox.height + 12 } : undefined}>
-              {ctl !== "center" && <>
-              <button aria-label={T("map.zoomIn")} title={T("map.zoomIn")} onClick={() => setZoomCommand((z) => ({ delta: 1, nonce: z.nonce + 1 }))}><Icon name="plus" size={24} /></button>
-              <button aria-label={T("map.zoomOut")} title={T("map.zoomOut")} onClick={() => setZoomCommand((z) => ({ delta: -1, nonce: z.nonce + 1 }))}><Icon name="minus" size={24} /></button>
-              </>}
-              <button aria-pressed={follow} aria-label={T("tb.center")} title={T("tb.center")} onClick={() => setFollow(true)}><Icon name="locate-fixed" size={24} /></button>
               {ctl === "all" && !landscape && drawTools}
               {ctl === "all" && chronoBtn}
               <button aria-pressed={orientation === "track"} aria-label={T(orientation === "north" ? "map.northUp" : "map.trackUp")} title={T(orientation === "north" ? "map.northUp" : "map.trackUp")} onClick={() => setOrientation(orientation === "north" ? "track" : "north")}><Icon name={orientation === "north" ? "north-up" : "track-up"} size={24} /></button>
+              {!follow && fix && <button className="centerbtn keep" title={T("tb.center")} aria-label={T("tb.center")} onClick={() => { setEditMode(false); setFollow(true); }}><Icon name="locate-fixed" size={24} /><span>{T("tb.center")}</span></button>}
             </div>}
+            </div>
+            {mapHidden > 0 && <div className="farmsg" role="status">{T("map.hidden").replace("{n}", String(mapHidden))}</div>}
+            {mapSay && <div className="mapsay" role="status" key={mapSay.n}>{mapSay.text}</div>}
+            {mapHint && <MapHint lang={lang} touch={COARSE} onClose={() => { setMapHint(false); saveHintSeen(); }} />}
           {stripVisible && route && (
             <FlightProfile
               lang={lang}
@@ -1776,6 +1819,12 @@ export function App() {
               <Button size="prep" icon="x" aria-label={T("close")} onClick={() => setDrawer(false)} />
             </header>
 
+            <div className="seg nightseg" role="group" aria-label={T("lay.light")}>
+              {(["day", "night"] as const).map((v) => (
+                <button key={v} className="has-icon" aria-pressed={theme === v} onClick={() => { if (theme !== v) toggleTheme(); }}><Icon name={v === "day" ? "sun" : "moon"} size={20} />{T(`theme.${v}` as Key)}</button>
+              ))}
+            </div>
+
             <h3>{T("lay.base")}</h3>
             <div className="seg" role="group" aria-label={T("lay.base")}>
               {(["aero", "plan", "ortho", "none"] as const).map((b) => (
@@ -1799,6 +1848,7 @@ export function App() {
               <button className="tgl" aria-pressed={basePrefs.relief} onClick={() => setBasePrefs({ ...basePrefs, relief: !basePrefs.relief })}>{T("lay.relief")}</button>
               <button className="tgl" aria-pressed={radar !== null} onClick={() => void toggleRadar()}>{T("lay.radar")}</button>
             </div>
+            {(aspSet || aptSet) && <button className="tgl" aria-pressed={mapLight} onClick={() => setMapLight(!mapLight)}>{T("lay.declutter")}</button>}
             {radar && <p className="muted small">{T("wxr.info")} {new Date(radar.time).toISOString().slice(11, 16)}Z</p>}
             {radarError && <p className="error" role="alert">{T("wxr.error")} — {radarError}</p>}
 
@@ -1824,6 +1874,8 @@ export function App() {
                 />
               </>
             )}
+
+            <button className="has-icon" onClick={() => { setDrawer(false); setMapHint(true); }}><Icon name="info" size={20} />{T("hint.again")}</button>
 
             <h3>{T("lay.credits")}</h3>
             <p className="src">
@@ -2272,6 +2324,7 @@ export function App() {
             <div className="cell" key={i}>{body}</div>
           );
         })}
+        <button className="bardots" aria-label={`${T("bar.swap")} (${barSet + 1}/2)`} title={T("bar.swap")} onClick={swapBar}>{[0, 1].map((i) => <i key={i} className={i === barSet ? "on" : ""} />)}</button>
       </footer>}
     </div>
   );

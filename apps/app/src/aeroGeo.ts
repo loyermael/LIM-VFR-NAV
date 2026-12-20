@@ -7,6 +7,7 @@ import type { FeatureCollection } from "geojson";
 import {
   flightLevelToMeters, type Airfield, type Airspace, type DatasetFreshness, formatQuantity, type UnitPrefs,
 } from "@lim/core";
+import { airfieldLevel, airspaceLevel } from "./declutter";
 
 /** Plancher en mètres AMSL pour le filtre de plafond. -1 = limite relative au sol (toujours affichée, relief inconnu). */
 export function floorMeters(a: Pick<Airspace, "lower">): number {
@@ -94,20 +95,21 @@ export function airspacesToGeoJSON(airspaces: readonly Airspace[]): FeatureColle
   for (const a of airspaces) {
     const sty = airspaceStyle(a);
     const small = isSmallArea(a);
+    const lv = airspaceLevel(a); // premier niveau de détail où l'espace est dessiné (carte allégée)
     const lbl = LABELLED.has(sty) ? [a.name, limitText(a.upper.label), limitText(a.lower.label)].join("\n") : "";
     features.push({
       type: "Feature" as const,
       // secteur d'information de vol (SIV) : nom, limites et fréquence dans un encadré vert, comme sur la carte OACI
-      properties: { id: a.id, name: a.name, group: a.group, floorM: floorMeters(a), sty, lbl: small ? "" : lbl, small, ctllbl: CONTROLLED.has(sty) && !small ? [a.name, limitText(a.upper.label), limitText(a.lower.label), a.frequencies[0]?.mhz ?? ""].filter(Boolean).join("\n") : "", cls: a.icaoClass && /^[A-E]$/.test(a.icaoClass) ? `cls-${a.icaoClass}` : "cls-none", sivlbl: sty === "siv" ? [a.name, `${limitText(a.lower.label)} - ${limitText(a.upper.label)}`, a.frequencies[0]?.mhz ?? ""].filter(Boolean).join("\n") : "" },
+      properties: { id: a.id, lv, name: a.name, group: a.group, floorM: floorMeters(a), sty, lbl: small ? "" : lbl, small, ctllbl: CONTROLLED.has(sty) && !small ? [a.name, limitText(a.upper.label), limitText(a.lower.label), a.frequencies[0]?.mhz ?? ""].filter(Boolean).join("\n") : "", cls: a.icaoClass && /^[A-E]$/.test(a.icaoClass) ? `cls-${a.icaoClass}` : "cls-none", sivlbl: sty === "siv" ? [a.name, `${limitText(a.lower.label)} - ${limitText(a.upper.label)}`, a.frequencies[0]?.mhz ?? ""].filter(Boolean).join("\n") : "" },
       geometry: { type: "Polygon" as const, coordinates: orientRings(a.rings) },
     });
     const centre = { type: "Point" as const, coordinates: [(a.bbox.east + a.bbox.west) / 2, (a.bbox.north + a.bbox.south) / 2] };
     const cLat = (a.bbox.north + a.bbox.south) / 2, cLon = (a.bbox.east + a.bbox.west) / 2;
     const sh = (kind: "para" | "acro") => ({ type: "Point" as const, coordinates: shiftedPosition(cLat, cLon, kind) }); // décalage fixé sur le terrain, pas en pixels
     // Croix (petite zone) et parachute : symboles ponctuels au centre de l'emprise, filtrés comme l'espace lui-même (groupe, plafond).
-    if (small) features.push({ type: "Feature" as const, properties: { id: a.id, name: a.name, group: a.group, floorM: floorMeters(a), sty: "cross", sym: a.type === 29 ? "park-small" : "small-area", lbl: [a.name, limitText(a.upper.label), limitText(a.lower.label)].join("\n") }, geometry: centre });
-    if (isAerobatics(a)) features.push({ type: "Feature" as const, properties: { id: a.id, name: a.name, group: a.group, floorM: floorMeters(a), sty: "acro", sym: "acro", lbl: "" }, geometry: sh("acro") });
-    if (isParachuting(a)) features.push({ type: "Feature" as const, properties: { id: a.id, name: a.name, group: a.group, floorM: floorMeters(a), sty: "para", sym: "para", lbl: "" }, geometry: sh("para") });
+    if (small) features.push({ type: "Feature" as const, properties: { id: a.id, lv, name: a.name, group: a.group, floorM: floorMeters(a), sty: "cross", sym: a.type === 29 ? "park-small" : "small-area", lbl: [a.name, limitText(a.upper.label), limitText(a.lower.label)].join("\n") }, geometry: centre });
+    if (isAerobatics(a)) features.push({ type: "Feature" as const, properties: { id: a.id, lv, name: a.name, group: a.group, floorM: floorMeters(a), sty: "acro", sym: "acro", lbl: "" }, geometry: sh("acro") });
+    if (isParachuting(a)) features.push({ type: "Feature" as const, properties: { id: a.id, lv, name: a.name, group: a.group, floorM: floorMeters(a), sty: "para", sym: "para", lbl: "" }, geometry: sh("para") });
   }
   return { type: "FeatureCollection", features };
 }
@@ -161,7 +163,7 @@ export function airfieldsToGeoJSON(airfields: readonly Airfield[]): FeatureColle
     type: "FeatureCollection",
     features: airfields.map((a) => ({
       type: "Feature" as const,
-      properties: { id: a.id, name: a.name, icao: a.icao ?? "", sym: airfieldSymbol(a), lbl: airfieldLabel(a), mil: a.type === 4 || a.type === 5, prio: airfieldPriority(a) },
+      properties: { id: a.id, lv: airfieldLevel(a), name: a.name, icao: a.icao ?? "", sym: airfieldSymbol(a), lbl: airfieldLabel(a), mil: a.type === 4 || a.type === 5, prio: airfieldPriority(a) },
       geometry: { type: "Point" as const, coordinates: [a.position.lon, a.position.lat] },
     })),
   };

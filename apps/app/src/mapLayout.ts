@@ -1,5 +1,5 @@
 /** Place des boutons de carte au-dessus d'un panneau ouvert en bas. Fonctions pures (testées). */
-export type MapControls = "all" | "view" | "center" | "none";
+export type MapControls = "all" | "center" | "none";
 
 const BTN = 56;
 const GAP = 8;
@@ -9,11 +9,11 @@ const column = (n: number) => n * BTN + (n - 1) * GAP;
 
 /**
  * Boutons montrés dans la hauteur de carte restée libre : jamais un bouton coupé.
- * - all : aucun panneau ne gêne ; view : zoom, centrer, orientation ; center : centrer, orientation ; none : plus de place.
+ * - all : tous ; center : centrer, orientation ; none : plus de place.
  */
 export function mapControls(freeHeight: number | null): MapControls {
   if (freeHeight === null) return "all";
-  if (freeHeight >= RESERVED + column(4)) return "view";
+  if (freeHeight >= RESERVED + column(5)) return "all";
   if (freeHeight >= RESERVED + column(2)) return "center";
   return "none";
 }

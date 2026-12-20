@@ -5,7 +5,7 @@ Décision de l'utilisateur : garder la barre d'outils à la SDVFR Next (très in
 Barre d'outils, en quatre groupes séparés :
 | Groupe | Boutons | Rôle |
 |---|---|---|
-| Carte | Centrer · Direct · Calques | agir sur la carte ; **Calques** = uniquement ce qui s'AFFICHE (fond, espaces/terrains et filtres, plafond, radar, relief grisé, VAC) |
+| Carte | Centrer · Direct · Calques | agir sur la carte ; **Calques** = uniquement ce qui s'AFFICHE (jour / nuit, carte allégée, fond, espaces/terrains et filtres, plafond, radar, relief grisé, VAC) |
 | Voler | Route · Avion · Météo · Vol | Route : Routes, Points et vents, Log, Profil (grisé) · Avion : Fiche, Centrage, Carburant · Météo : Briefing, METAR, TAF, SIGMET, Vents · Vol : **Mes vols** (carnet) ; les chronos sont sur la carte |
 | Bibliothèque | Docs · Données | Docs : documents et VAC · Données : Pays (auto), Fonds de carte, Espaces et terrains, Fichiers perso |
 | Réglages | Réglages | Affichage, Unités, Connexions (trafic/simulateur), Sauvegarde |

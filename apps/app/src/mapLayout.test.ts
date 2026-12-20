@@ -4,9 +4,8 @@ import { mapControls, sheetCoversControls } from "./mapLayout";
 describe("boutons de carte au-dessus d'un panneau", () => {
   it("tout est visible sans panneau", () => expect(mapControls(null)).toBe("all"));
   it("réduit la colonne au lieu de couper un bouton", () => {
-    expect(mapControls(357)).toBe("view");
-    expect(mapControls(320)).toBe("view");
-    expect(mapControls(319)).toBe("center");
+    expect(mapControls(384)).toBe("all");
+    expect(mapControls(383)).toBe("center");
     expect(mapControls(192)).toBe("center");
     expect(mapControls(191)).toBe("none");
   });

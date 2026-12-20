@@ -10,6 +10,8 @@ import type { RouteRecord } from "./routeEdit";
 import { DAY_RASTER, nightPixels, nightRaster, nightValue } from "./mapNight";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { airfieldAt, menuDrifted } from "./tapHit";
+import { detailLevel, FLIGHT_ZOOM, type DetailLevel, type MapArea } from "./declutter";
+import { gestureAxis, isPageSwipe, NOTCH_ZOOM, pinchZoom, RELEASE_PX, zoomNotches, type GestureAxis } from "./mapGestures";
 
 export type Theme = "day" | "night";
 export type Orientation = "north" | "track";
@@ -91,7 +93,15 @@ export interface MapViewProps {
   /** Demande de cadrage sur une carte calée (approche) ; appliquée seulement si le suivi de l'avion est actif. */
   docFocus: { nonce: number; corners: [number, number][] } | null;
   /** Commande externe de zoom : incrémentée à chaque appui sur + ou −. */
-  zoomCommand: { delta: number; nonce: number };
+  /** Carte allégée vue de loin (voir declutter.ts) et espaces à garder à toutes les échelles (ceux de la route). */
+  light: boolean;
+  keepIds: readonly string[];
+  /** Niveau de détail et partie visible : signalés quand le niveau change, et après chaque déplacement vu de loin. */
+  onView?: (v: { level: DetailLevel; area: MapArea }) => void;
+  /** Appui sur la carte hors d'un terrain (hors tracé) : montre ou cache les boutons. */
+  onEmptyTap?: () => void;
+  /** Gestes d'un doigt quand la carte suit l'avion. */
+  onGesture?: (g: "zoomIn" | "zoomOut" | "page") => void;
   /** Survol de la carte (position et mètres par pixel), null quand le pointeur quitte la carte : sert au curseur de l'onglet Espaces. */
   onHover?: (h: { lat: number; lon: number; metersPerPixel: number } | null) => void;
   /** Repère posé sur la route par l'onglet Espaces (curseur du profil), ou null. */
@@ -392,6 +402,9 @@ function registerTileProtocol() {
   });
 }
 
+/** Vue de départ (toute la France), puis échelle du vol dès que la carte suit l'avion : aucune zone n'y est cachée. */
+const START_ZOOM = 5;
+const FOLLOW_ZOOM = 8.5;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 32;
 
@@ -442,8 +455,10 @@ export function MapView(props: MapViewProps) {
   latest.current = props;
   const addedOverlays = useRef<Map<string, string>>(new Map()); // id -> nom
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  /** Niveau de détail dessiné en ce moment (2 = tout). */
+  const levelRef = useRef<DetailLevel>(2);
   /** Niveau de zoom voulu : le suivi le réapplique à chaque position, sinon il interrompt l'animation de zoom. */
-  const targetZoom = useRef(5);
+  const targetZoom = useRef(START_ZOOM);
 
   // Création unique de la carte.
   useEffect(() => {
@@ -454,9 +469,9 @@ export function MapView(props: MapViewProps) {
       container: el.current,
       style: baseStyle(tk.paper),
       center: [2.35, 46.6], // centre de vue initial sur la France, pas une donnée aéronautique
-      zoom: 5,
+      zoom: START_ZOOM,
       clickTolerance: 8, // une souris qui glisse de quelques pixels pendant l'appui reste un clic (3 px par défaut : l'appui sur un terrain se perdait)
-      doubleClickZoom: false, // le double-tap ouvre les détails ; le zoom passe par le pincement et les boutons + / −
+      doubleClickZoom: false, // le double-tap ouvre les détails ; le zoom passe par le glissement vertical, le pincement ou la molette
       attributionControl: false, // crédits : MapCredit au démarrage, puis Calques › Sources des cartes
     });
     map.current = m;
@@ -511,9 +526,19 @@ export function MapView(props: MapViewProps) {
     m.on("mousemove", (e) => latest.current.onHover?.({ lat: e.lngLat.lat, lon: e.lngLat.lng, metersPerPixel: metersPerPixel(e.lngLat.lat, m.getZoom()) }));
     m.getCanvas().addEventListener("mouseleave", () => latest.current.onHover?.(null));
 
+    const riding = () => { const p = latest.current; return p.follow && p.fix !== null && !p.editMode; };
     m.on("movestart", (e) => {
-      if ((e as { originalEvent?: unknown }).originalEvent) latest.current.onUserMove();
+      const src = (e as { originalEvent?: Event }).originalEvent;
+      // La molette zoome sur l'avion sans quitter le suivi.
+      if (src && !(src.type === "wheel" && riding())) latest.current.onUserMove();
     });
+    m.on("zoom", (e) => {
+      if ((e as { originalEvent?: unknown }).originalEvent) targetZoom.current = m.getZoom();
+      syncLevel();
+    });
+    m.on("moveend", () => { if (levelRef.current < 2) reportView(); });
+    const offGestures = rideGestures(m, el.current, riding);
+    m.addControl(new maplibregl.ScaleControl({ unit: "nautical", maxWidth: 90 }), "bottom-right");
     // Le menu d'un terrain ne se ferme que si la carte s'est vraiment déplacée sous lui.
     m.on("move", () => {
       const a = menuAnchor.current;
@@ -521,7 +546,9 @@ export function MapView(props: MapViewProps) {
     });
     const tapAirfield = (p: { x: number; y: number }): boolean => {
       const { airfieldData, showAirfields } = latest.current;
-      const hit = showAirfields && airfieldData ? airfieldAt(p, airfieldData.features, (c) => m.project(c), m.getZoom()) : null;
+      // Un terrain non dessiné (carte allégée) ne s'ouvre pas.
+      const drawn = airfieldData && levelRef.current < 2 ? airfieldData.features.filter((f) => Number(f.properties?.["lv"] ?? 0) <= levelRef.current) : airfieldData?.features;
+      const hit = showAirfields && drawn ? airfieldAt(p, drawn, (c) => m.project(c), m.getZoom()) : null;
       menuAnchor.current = hit;
       if (!hit) return false;
       latest.current.onAirfieldTap({ id: hit.id, x: hit.x, y: hit.y });
@@ -543,6 +570,7 @@ export function MapView(props: MapViewProps) {
         lastTap.current = null;
         return;
       }
+      latest.current.onEmptyTap?.();
       latest.current.onAirfieldTap(null);
       if (!loaded.current) return;
       if (prev && now - prev.t < DOUBLE_TAP_MS && Math.hypot(x - prev.x, y - prev.y) < DOUBLE_TAP_PX) {
@@ -570,6 +598,7 @@ export function MapView(props: MapViewProps) {
     });
 
     return () => {
+      offGestures();
       planeMarker.current?.remove();
       bubbleMarkers.current.forEach((b) => b.remove());
       wpMarkers.current.forEach((b) => b.remove());
@@ -579,6 +608,113 @@ export function MapView(props: MapViewProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function reportView() {
+    const m = map.current;
+    if (!m) return;
+    const b = m.getBounds();
+    latest.current.onView?.({ level: levelRef.current, area: { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() } });
+  }
+  /** Le zoom franchit un seuil : les filtres changent une fois, pas à chaque image. */
+  function syncLevel() {
+    const m = map.current;
+    if (!m) return;
+    const level = latest.current.light ? detailLevel(m.getZoom()) : 2;
+    if (level === levelRef.current) return;
+    levelRef.current = level;
+    syncAero();
+    syncMinor();
+    reportView();
+  }
+  /** Balises, obstacles, activités et points cotés : seulement à l'échelle du vol quand la carte est allégée. */
+  const minorZoom = useRef(new Map<string, number>());
+  function syncMinor() {
+    const m = map.current;
+    if (!m || !loaded.current) return;
+    for (const { id } of m.getStyle().layers) {
+      if (!/^(nav|act|spot)-/.test(id)) continue;
+      const l = m.getLayer(id);
+      if (!l) continue;
+      const own = minorZoom.current.get(id) ?? l.minzoom ?? 0;
+      minorZoom.current.set(id, own);
+      const want = latest.current.light ? Math.max(own, FLIGHT_ZOOM) : own;
+      if ((l.minzoom ?? 0) !== want) m.setLayerZoomRange(id, want, l.maxzoom ?? 24);
+    }
+  }
+  useEffect(() => { syncLevel(); syncMinor(); }, [props.light]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(syncMinor, [props.navData, props.activityData, props.spotData, props.showNav, props.showActivities, props.showSpots]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Gestes tactiles quand la carte suit l'avion : les mouvements sont pris avant MapLibre, qui ne voit que les appuis.
+   * Un geste commencé en suivi reste géré ici jusqu'au dernier doigt levé.
+   */
+  function rideGestures(m: maplibregl.Map, box: HTMLElement, riding: () => boolean): () => void {
+    let g: { x: number; y: number; axis: GestureAxis; notches: number; pinch: { d: number; z: number; ox: number; oy: number; x: number; y: number; free: boolean } | null } | null = null;
+    const mid = (e: TouchEvent) => {
+      const a = e.touches[0]!, b = e.touches[1]!, r = box.getBoundingClientRect();
+      return { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+    };
+    const start = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        const a = e.touches[0]!;
+        g = riding() ? { x: a.clientX, y: a.clientY, axis: null, notches: 0, pinch: null } : null;
+      } else if (e.touches.length === 2 && g) {
+        const c = mid(e);
+        g.pinch = { d: c.d, z: m.getZoom(), ox: c.x, oy: c.y, x: c.x, y: c.y, free: false };
+      }
+    };
+    const move = (e: TouchEvent) => {
+      if (!g) return;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      if (g.pinch) {
+        if (e.touches.length < 2) return;
+        const p = g.pinch, c = mid(e), z = pinchZoom(p.z, p.d, c.d);
+        if (!p.free && Math.hypot(c.x - p.ox, c.y - p.oy) > RELEASE_PX) { p.free = true; p.x = c.x; p.y = c.y; latest.current.onUserMove(); }
+        targetZoom.current = z;
+        const fix = latest.current.fix;
+        if (!p.free && fix) m.jumpTo({ center: [fix.position.lon, fix.position.lat], zoom: z });
+        else {
+          // le point de la carte tenu entre les doigts les suit
+          const held = m.unproject([p.x, p.y]);
+          m.jumpTo({ zoom: z });
+          const at = m.project(held);
+          m.panBy([at.x - c.x, at.y - c.y], { duration: 0 });
+          p.x = c.x; p.y = c.y;
+        }
+        return;
+      }
+      const a = e.touches[0]!, dx = a.clientX - g.x, dy = a.clientY - g.y;
+      g.axis ??= gestureAxis(dx, dy);
+      if (g.axis === "v") {
+        const n = zoomNotches(dy);
+        if (n !== g.notches) {
+          const d = n - g.notches;
+          g.notches = n;
+          targetZoom.current = Math.max(2, Math.min(18, targetZoom.current + d * NOTCH_ZOOM));
+          m.easeTo({ zoom: targetZoom.current, duration: motion(200) });
+          latest.current.onGesture?.(d > 0 ? "zoomIn" : "zoomOut");
+        }
+      }
+    };
+    const end = (e: TouchEvent) => {
+      if (!g || e.touches.length > 0) return;
+      const k = g, a = e.changedTouches[0];
+      g = null;
+      if (e.type === "touchend" && !k.pinch && k.axis === "h" && a && isPageSwipe(a.clientX - k.x)) latest.current.onGesture?.("page");
+    };
+    const opt = { capture: true, passive: false } as const;
+    box.addEventListener("touchstart", start, opt);
+    box.addEventListener("touchmove", move, opt);
+    box.addEventListener("touchend", end, opt);
+    box.addEventListener("touchcancel", end, opt);
+    return () => {
+      box.removeEventListener("touchstart", start, opt);
+      box.removeEventListener("touchmove", move, opt);
+      box.removeEventListener("touchend", end, opt);
+      box.removeEventListener("touchcancel", end, opt);
+    };
+  }
 
   /** Ajoute, met à jour ou retire les couches importées pour refléter `props.overlays` et le filtre de plafond. */
   function syncOverlays() {
@@ -757,7 +893,8 @@ export function MapView(props: MapViewProps) {
   function syncAero() {
     const m = map.current;
     if (!m || !loaded.current) return;
-    const { airspaceData, airfieldData, showAirspaces, showAirfields, visibleGroups, ceilingFL } = latest.current;
+    const { airspaceData, airfieldData, showAirspaces, showAirfields, visibleGroups, ceilingFL, light, keepIds } = latest.current;
+    const level = light ? levelRef.current : 2;
     const tk = tokens();
     const before = m.getLayer("route-line") ? "route-line" : undefined;
     const ensure = (id: string, data: FeatureCollection | null) => {
@@ -853,11 +990,15 @@ export function MapView(props: MapViewProps) {
         const l = m.getLayer(id);
         if (!l) continue;
         // chaque couche garde son filtre de style ; on lui ajoute celui des groupes et du plafond
+        // (« asp-fill », invisible, garde tous les espaces : la fiche du double appui ne cache jamais rien)
         const base = id === "asp-fill" ? null : (aspBase.current.get(id) ?? (aspBase.current.set(id, m.getFilter(id) ?? null), aspBase.current.get(id)));
-        m.setFilter(id, (base ? ["all", base, common] : common) as never);
+        const near = light && level < 2 ? (/^asp-hatch/.test(id) ? false : ["any", ["<=", ["get", "lv"], level], ["in", ["get", "id"], ["literal", [...keepIds]]]]) : true;
+        m.setFilter(id, (base ? ["all", base, common, near] : common) as never);
         m.setLayoutProperty(id, "visibility", showAirspaces ? "visible" : "none");
       }
     }
+    if (m.getLayer("asp-edge")) m.setPaintProperty("asp-edge", "line-width", ["match", ["get", "sty"], "rtba", level < 2 ? 1.8 : 4.5, "parz", 3, 1.4]);
+    if (m.getLayer("apt-circle")) m.setFilter("apt-circle", ["all", ["!=", ["get", "icao"], ""], ["<=", ["get", "lv"], level]]);
     for (const id of ["apt-circle", "apt-minor"]) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", showAirfields ? "visible" : "none");
     raiseDocs();
   }
@@ -988,7 +1129,7 @@ export function MapView(props: MapViewProps) {
   useEffect(syncNav, [props.navData, props.showNav]);
   useEffect(syncActivities, [props.activityData, props.showActivities]);
   useEffect(syncSpots, [props.spotData, props.showSpots]);
-  useEffect(syncAero, [props.airspaceData, props.airfieldData, props.showAirspaces, props.showAirfields, props.visibleGroups, props.ceilingFL]);
+  useEffect(syncAero, [props.airspaceData, props.airfieldData, props.showAirspaces, props.showAirfields, props.visibleGroups, props.ceilingFL, props.light, props.keepIds]);
 
   /** Fond IGN et relief : sources raster sous tout le reste. */
   function syncBase() {
@@ -1371,6 +1512,7 @@ export function MapView(props: MapViewProps) {
     }
 
     if (follow) {
+      if (targetZoom.current === START_ZOOM) targetZoom.current = FOLLOW_ZOOM;
       m.easeTo({
         center: lngLat,
         zoom: targetZoom.current,
@@ -1380,6 +1522,15 @@ export function MapView(props: MapViewProps) {
       });
     }
   }, [props.fix, props.vector, props.trackTrue, props.follow, props.orientation]);
+
+  // La molette zoome autour de l'avion quand la carte le suit, autour du pointeur sinon.
+  const riding = props.follow && props.fix !== null && !props.editMode;
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    m.scrollZoom.disable();
+    m.scrollZoom.enable(riding ? { around: "center" } : undefined);
+  }, [riding]);
 
   // Repère du curseur de l'onglet Espaces : un anneau posé sur la route.
   useEffect(() => {
@@ -1402,13 +1553,6 @@ export function MapView(props: MapViewProps) {
     if (props.orientation === "north") m.rotateTo(0, { duration: motion(400) });
     else if (props.trackTrue !== null) m.rotateTo(props.trackTrue, { duration: motion(400) });
   }, [props.orientation, props.trackTrue, props.follow]);
-
-  useEffect(() => {
-    const m = map.current;
-    if (!m || props.zoomCommand.nonce === 0) return;
-    targetZoom.current = Math.max(0, Math.min(18, targetZoom.current + props.zoomCommand.delta));
-    m.easeTo({ zoom: targetZoom.current, duration: motion(250) });
-  }, [props.zoomCommand]);
 
   return (
     <div className="map" ref={el}>
