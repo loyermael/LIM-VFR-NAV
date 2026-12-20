@@ -10,3 +10,4 @@ data/
 
 # Extrait openAIP de la maquette (non redistribuable avec le dépôt)
 apps/app/design-carte-data.json
+apps/app/design-route-data.json

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L!M VFR Nav, page Route en pleine page</title>
+<meta name="claude:search" content="Maquette utilisable de la page Route d'une application de navigation VFR, en pleine page. Dans l'onglet Espaces, une carte et une coupe verticale des espaces aériens sont reliées : déplacer la carte déplace le repère sur la coupe, et toucher la coupe recentre la carte. Version ordinateur et version téléphone.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--paper:#f3f1ea;--paper2:#eae7dd;--field:#fbfaf6;--ink:#15191d;--muted:#42484d;--hair:#b8b3a4;--brand:#ffd700;--signal:#c8321e;--caution:#e07b00;--fig:#0a2a66;--route:#c2188c;--blue:#1f4fa8;--good:#2f6b3a;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper2);color:var(--ink);font:16px/1.45 'IBM Plex Sans','Segoe UI',Arial,sans-serif;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #1f55b8;outline-offset:2px}
+h1,h2,h3{font-family:Archivo,'Arial Narrow',sans-serif;font-stretch:75%;margin:0;line-height:1.1}
+.mono{font-family:'IBM Plex Mono',monospace}
+header.mk{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;border-bottom:2px solid var(--ink)}
+header.mk h1{font-size:22px;margin-right:auto}
+.seg{display:flex;border:2px solid var(--ink);border-radius:2px;background:var(--field)}
+.seg button{border:0;background:none;min-height:44px;padding:0 14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#wrap{display:grid;place-items:stretch;min-height:0;padding:0}
+#wrap.phone{place-items:center;padding:12px}
+#app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;height:100%;width:100%;background:var(--paper)}
+#wrap.phone #app{width:390px;height:min(844px,100%);border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink)}
+nav.tb{display:flex;gap:8px;padding:6px 8px;border-bottom:2px solid var(--ink);overflow:hidden}
+nav.tb span{display:flex;align-items:center;border:1.5px solid var(--ink);border-radius:2px;background:var(--field);min-height:44px;padding:0 12px;font-weight:600;font-size:15px;flex:none}
+nav.tb span.on{background:var(--ink);color:var(--paper)}
+.head{display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:2px solid var(--ink)}
+.head .back{width:48px;height:48px;border:2px solid var(--ink);background:var(--field);border-radius:2px;font-size:22px;flex:none}
+.head h2{font-size:26px}.head small{display:block;color:var(--muted);font-size:14px}
+.head .go{margin-left:auto;min-height:48px;border:2px solid var(--ink);background:var(--field);border-radius:2px;padding:0 14px;font-weight:600;flex:none}
+#body{min-height:0;overflow:auto}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:2px solid var(--ink);background:var(--field)}
+.tabs button{border:0;border-right:1px solid var(--hair);background:none;min-height:56px;font-weight:600;font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+/* ---------- Espaces ---------- */
+.sp{display:grid;height:100%;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"sum sum" "map side" "map side"}
+.sum{grid-area:sum;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair)}
+.sum b{display:flex;gap:8px;align-items:center}
+.sum .warn{color:var(--signal)}
+.sum label{display:flex;gap:8px;align-items:center;min-height:44px;margin-left:auto;font-size:15px}
+.sum input{width:22px;height:22px;accent-color:var(--ink)}
+.mapbox{grid-area:map;position:relative;min-height:0;border-right:2px solid var(--ink);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.mapbox canvas{position:absolute;inset:0;width:100%;height:100%}
+.maptip{position:absolute;left:10px;top:10px;max-width:calc(100% - 20px);background:var(--field);border:1.5px solid var(--ink);border-radius:2px;padding:4px 10px;font-size:14px;pointer-events:none}
+.side{grid-area:side;display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0}
+.cut{border-bottom:1px solid var(--hair);padding:6px 8px 0;touch-action:none;user-select:none;-webkit-user-select:none}
+.cut svg{display:block;width:100%;height:230px;cursor:ew-resize}
+.read{padding:8px 12px;border-bottom:2px solid var(--ink);background:var(--field)}
+.read .at{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px}
+.read .at b{font-family:'IBM Plex Mono',monospace}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:flex;gap:6px;align-items:center;border:1.5px solid var(--ink);border-radius:2px;padding:2px 8px;font-size:14px;background:var(--paper)}
+.chip.in{background:var(--signal);color:#fff;border-color:var(--signal)}
+.chip.unk{border-style:dashed}
+.chip.none{border-color:var(--hair);color:var(--muted)}
+.list{overflow:auto;min-height:0}
+.list h3{font-size:18px;padding:10px 12px 4px}
+.row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 10px;align-items:start;width:100%;text-align:left;border:0;border-top:1px solid var(--hair);background:none;padding:10px 12px;min-height:56px}
+.row.at{background:#fff6c2;box-shadow:inset 4px 0 0 var(--ink)}
+.row .n{font-weight:600}
+.row .l{font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--fig);white-space:nowrap}
+.row .d{grid-column:2/4;color:var(--muted);font-size:14px}
+.st{width:20px;height:20px;border-radius:50%;margin-top:2px}
+.st.in{background:var(--signal)}.st.unk{border:2px dashed var(--caution)}.st.out{border:2px solid var(--hair)}
+/* ---------- Route (pleine page) ---------- */
+.rt{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.rt section{background:var(--field);border:2px solid var(--ink);border-radius:2px}
+.rt h3{font-size:20px;padding:10px 12px;border-bottom:2px solid var(--ink)}
+.pt{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--hair)}
+.pt i{width:30px;height:30px;border:2.5px solid var(--route);border-radius:50%;display:grid;place-items:center;font:600 14px 'IBM Plex Mono',monospace;font-style:normal}
+.pt span{color:var(--muted);font-size:14px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;padding:12px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;font:600 18px 'IBM Plex Mono',monospace;color:var(--fig)}
+.soon{padding:32px 16px;max-width:560px;margin:0 auto;color:var(--muted)}
+.btn{min-height:52px;border:2px solid var(--ink);border-radius:2px;background:var(--field);font-weight:600;padding:0 16px}
+.btn.main{background:var(--brand)}
+/* ---------- téléphone ---------- */
+.phone-ui .sp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(150px,1fr) auto minmax(0,.9fr);grid-template-areas:"sum" "map" "side" "side"}
+.phone-ui .side{grid-row:3/5}
+.phone-ui .mapbox{border-right:0;border-bottom:2px solid var(--ink)}
+.phone-ui .cut svg{height:150px}
+.phone-ui .sum{padding:6px 10px}.phone-ui .sum label{margin-left:0}
+.phone-ui .rt{grid-template-columns:minmax(0,1fr)}
+.phone-ui nav.tb span:nth-child(n+3){display:none}
+.phone-ui .head .go{display:none}
+.phone-ui .tabs button{font-size:13px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="mk">
+  <h1>Maquette : la page Route en pleine page</h1>
+  <div class="seg" id="dev" role="group" aria-label="Appareil"><button data-d="pc" aria-pressed="true">Ordinateur</button><button data-d="phone" aria-pressed="false">Téléphone</button></div>
+</header>
+<div id="wrap">
+  <div id="app">
+    <nav class="tb" aria-hidden="true"><span>Direct</span><span class="on">Route</span><span>Avion</span><span>Météo</span><span>Vol</span><span>Plus</span></nav>
+    <div class="head"><button class="back" aria-label="Revenir à la carte">←</button><div><h2>Lyon Bron → Moulins</h2><small id="sub"></small></div><button class="go">Voir sur la carte</button></div>
+    <div id="body"></div>
+    <div class="tabs" id="tabs"></div>
+  </div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i);
+const S={dev:'pc',tab:3,d:null,c:null,z:8.1,outside:false,auto:false};
+let D=null,cv=null,cx=null,W=0,H=0,legs=[],total=0,hits=[],samples=[],raf=0,move=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- géométrie ---------- */
+const my=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360))*180/Math.PI,iy=y=>(Math.atan(Math.exp(y*Math.PI/180))*2-Math.PI/2)*180/Math.PI;
+const ppd=()=>512*2**S.z/360;
+const scr=(x,l)=>[(x-S.c[0])*ppd()+W/2,(my(S.c[1])-my(l))*ppd()+H/2];
+const geo=(px,py)=>[S.c[0]+(px-W/2)/ppd(),iy(my(S.c[1])-(py-H/2)/ppd())];
+const NM=1852,dist=(a,b)=>{const r=Math.PI/180,x=(b[0]-a[0])*Math.cos((a[1]+b[1])/2*r),y=b[1]-a[1];return Math.hypot(x,y)*60*NM};
+const inside=(p,x,y)=>{let o=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if((p[i+1]>y)!==(p[j+1]>y)&&x<(p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i])o=!o;return o};
+const at=d=>{let s=0;for(const g of legs){if(d<=s+g.len||g===legs.at(-1)){const u=Math.max(0,Math.min(1,(d-s)/g.len));return[g.a[0]+(g.b[0]-g.a[0])*u,g.a[1]+(g.b[1]-g.a[1])*u]}s+=g.len}};
+/** Altitude prévue (ft) : montée et descente sur 5 NM autour des terrains, palier = altitude du point d'arrivée de la branche. */
+const alt=d=>{const e0=D.B.find(b=>b.i==='LFLY').e,e1=D.B.find(b=>b.i==='LFHY').e;let s=0,cr=0;for(const g of legs){if(d<=s+g.len||g===legs.at(-1)){cr=g.alt;break}s+=g.len}const k=5*NM;if(d<k)return e0+(cr-e0)*d/k;if(total-d<k)return e1+(cr-e1)*(total-d)/k;return cr};
+const status=(a,ft)=>a.lo.ref==='AGL'||a.up.ref==='AGL'?'unk':ft>=a.lo.ft&&ft<=a.up.ft?'in':'out';
+function build(){
+  const r=D.route.map(([i,n,lat,lon,a])=>({i,n,x:lon,y:lat,a}));D.pts=r;
+  legs=r.slice(1).map((b,k)=>({a:[r[k].x,r[k].y],b:[b.x,b.y],len:dist([r[k].x,r[k].y],[b.x,b.y]),alt:b.a??r[k].a??2500}));
+  total=legs.reduce((s,g)=>s+g.len,0);let s=0;r.forEach((p,k)=>{p.d=s;if(legs[k])s+=legs[k].len});
+  for(const a of D.A){let x0=99,x1=-99,y0=99,y1=-99;for(let i=0;i<a.p.length;i+=2){x0=Math.min(x0,a.p[i]);x1=Math.max(x1,a.p[i]);y0=Math.min(y0,a.p[i+1]);y1=Math.max(y1,a.p[i+1])}a.b=[x0,y0,x1,y1];const q=new Path2D();for(let i=0;i<a.p.length;i+=2)i?q.lineTo(a.p[i],-my(a.p[i+1])):q.moveTo(a.p[0],-my(a.p[1]));q.closePath();a.q=q}
+  const step=0.25*NM,map=new Map;
+  for(let d=0;d<=total;d+=step){const [x,y]=at(d),ft=alt(d),here=[];for(const a of D.A){if(a.k==='SIV'&&!S.outside)continue;if(x<a.b[0]||x>a.b[2]||y<a.b[1]||y>a.b[3]||!inside(a.p,x,y))continue;here.push(a);let h=map.get(a);if(!h||d-h.segs.at(-1).b>step*1.5){h=h||{a,segs:[]};h.segs.push({e:d,b:d,st:new Set})}const g=h.segs.at(-1);g.b=d;g.st.add(status(a,ft));map.set(a,h)}samples.push(here)}
+  hits=[...map.values()].map(h=>({...h,segs:h.segs.map(g=>({...g,st:g.st.has('in')?'in':g.st.has('unk')?'unk':'out'}))})).map(h=>({...h,st:h.segs.some(g=>g.st==='in')?'in':h.segs.some(g=>g.st==='unk')?'unk':'out'}));
+  hits.sort((p,q)=>p.segs[0].e-q.segs[0].e);
+}
+
+/* ---------- interface ---------- */
+const TABS=['Route','Log','Carburant','Espaces','NOTAM'];
+function shell(){
+  $('wrap').className=S.dev==='phone'?'phone':'';document.body.classList.toggle('phone-ui',S.dev==='phone'||innerWidth<700);
+  [...$('dev').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.dev));
+  $('tabs').innerHTML=TABS.map((t,i)=>`<button data-t="${i}" aria-pressed="${i===S.tab}">${t}</button>`).join('');
+  $('sub').textContent=D?`${D.pts.length} points · ${(total/NM).toFixed(0)} NM`:'';
+  const b=$('body');
+  if(S.tab===3){b.style.overflow='hidden';b.innerHTML=`<div class="sp">
+    <div class="sum"><b><span class="warn">▲</span> ${hits.filter(h=>h.st==='in').length} espaces où tu entres</b><span>${hits.filter(h=>h.st==='unk').length} à vérifier</span><label><input type="checkbox" id="outs"${S.outside?' checked':''}>Montrer aussi au-dessus et en dessous</label></div>
+    <div class="mapbox" id="mapbox"><canvas id="cv" role="img" aria-label="Carte de la route et des espaces aériens"></canvas><div class="maptip" id="tip"></div></div>
+    <div class="side"><div class="cut" id="cut"></div><div class="read" id="read" aria-live="polite"></div><div class="list" id="list"></div></div></div>`;
+    cv=$('cv');cx=cv.getContext('2d');ro.disconnect();ro.observe($('mapbox'));ro.observe($('cut'));list();
+  }else{b.style.overflow='auto';cv=null;ro.disconnect();
+    b.innerHTML=S.tab===0?`<div class="rt"><section><h3>Points</h3>${D.pts.map((p,i)=>`<div class="pt"><i>${i+1}</i><div><b>${esc(p.i)}</b><br><span>${esc(p.n)}</span></div><b class="mono">${p.a?p.a+' ft':'—'}</b></div>`).join('')}</section>
+      <section><h3>Résumé</h3><dl class="kv"><dt>Distance</dt><dd>${(total/NM).toFixed(1)} NM</dd><dt>Temps à 100 kt</dt><dd>${Math.round(total/NM/100*60)} min</dd><dt>Espaces où tu entres</dt><dd>${hits.filter(h=>h.st==='in').length}</dd></dl><div style="padding:0 12px 12px;display:grid;gap:8px"><button class="btn main">Modifier sur la carte</button><button class="btn">Exporter ou imprimer le dossier</button></div></section></div>`
+      :`<div class="soon"><h2>${TABS[S.tab]}</h2><p>Même contenu qu'aujourd'hui, simplement en pleine page. ${S.tab===4?'La page NOTAM aura sa propre maquette.':''}</p></div>`}
+}
+function list(){
+  const ds=S.d===null?[]:samples[Math.round(S.d/(0.25*NM))]||[];
+  $('list').innerHTML=`<h3>Dans l'ordre de la route</h3>`+hits.filter(h=>S.outside||h.st!=='out').map((h,i)=>{const a=h.a,on=ds.includes(a);return`<button class="row${on?' at':''}" data-h="${hits.indexOf(h)}"><span class="st ${h.st}" aria-hidden="true"></span><span class="n">${esc(a.n)}${a.c?' · '+a.c:''}</span><span class="l">${esc(a.lo.label)} → ${esc(a.up.label)}</span><span class="d">${h.segs.map(g=>`de ${(g.e/NM).toFixed(0)} à ${(g.b/NM).toFixed(0)} NM`).join(' · ')}${h.st==='in'?' · tu y entres':h.st==='unk'?' · à vérifier (limite au sol)':''}${a.f?' · '+a.f:''}</span></button>`}).join('');
+}
+function readout(){
+  if(S.d===null){$('read').innerHTML='<div class="at">Déplace la carte ou touche la coupe.</div>';$('tip').textContent='Le centre de la carte = le repère sur la coupe';return}
+  const ft=Math.round(alt(S.d)/50)*50,here=(samples[Math.round(S.d/(0.25*NM))]||[]).filter(a=>S.outside||status(a,alt(S.d))!=='out'||true);
+  const next=D.pts.find(p=>p.d>S.d+NM/2);
+  $('read').innerHTML=`<div class="at"><span>À <b>${(S.d/NM).toFixed(1)} NM</b> de LFLY</span><span>altitude prévue <b>${ft} ft</b></span>${next?`<span>${((next.d-S.d)/NM).toFixed(0)} NM avant ${esc(next.i)}</span>`:''}</div><div class="chips">${here.length?here.map(a=>{const s=status(a,alt(S.d));return`<span class="chip ${s}">${s==='in'?'▲ ':''}${esc(a.n)} <b class="mono">${esc(a.lo.label)}–${esc(a.up.label)}</b></span>`}).join(''):'<span class="chip none">Aucun espace ici</span>'}</div>`;
+  {const i=here.filter(a=>status(a,alt(S.d))==='in'),u=here.filter(a=>status(a,alt(S.d))==='unk');$('tip').textContent=i.length?'Tu es dans : '+i.map(a=>a.n).join(' · '):u.length?'À vérifier : '+u.map(a=>a.n).join(' · '):'Aucun espace à ton altitude'}
+  list();
+}
+
+/* ---------- carte ---------- */
+const COL={CTR:'#1f4fa8',TMA:'#1f4fa8',CTA:'#4f78c4',R:'#d8232a',D:'#d8232a',P:'#d8232a',RMZ:'#1f4fa8',TMZ:'#1f4fa8',ATZ:'#1f4fa8',SIV:'#9a90c8',PLANEUR:'#3f8a3f',ACT:'#8a5a1f'};
+const draw=()=>{raf||=requestAnimationFrame(frame)};
+function frame(){
+  raf=0;if(!cv||!W)return;const r=Math.min(devicePixelRatio||1,2),k=ppd();
+  cx.setTransform(r,0,0,r,0,0);cx.fillStyle='#cfe5ee';cx.fillRect(0,0,W,H);
+  cx.save();cx.translate(W/2,H/2);cx.scale(k,k);cx.translate(-S.c[0],my(S.c[1]));cx.lineJoin='round';
+  cx.fillStyle='#f8f4e6';cx.strokeStyle='#b59ab0';cx.lineWidth=1/k;for(const c of D.Cp){cx.fill(c);cx.stroke(c)}
+  const ds=S.d===null?[]:samples[Math.round(S.d/(0.25*NM))]||[],crossed=new Set(hits.filter(h=>S.outside||h.st!=='out').map(h=>h.a));
+  for(const a of D.A){if(a.k==='SIV'&&!S.outside)continue;const c=COL[a.k],on=ds.includes(a),hit=crossed.has(a);
+    if(on){cx.globalAlpha=status(a,alt(S.d))==='in'?.22:.1;cx.fillStyle=c;cx.fill(a.q)}
+    cx.globalAlpha=on?1:hit?.85:.3;cx.strokeStyle=c;cx.lineWidth=(on?3:hit?1.8:1)/k;cx.setLineDash(a.k==='RMZ'||a.k==='TMZ'?[6/k,3/k]:a.k==='PLANEUR'?[4/k,3/k]:[]);cx.stroke(a.q);cx.setLineDash([])}
+  cx.restore();cx.globalAlpha=1;
+  const text=(s,x,y,c)=>{cx.font='600 13px "IBM Plex Mono",monospace';cx.lineWidth=3.5;cx.strokeStyle='#fff';cx.strokeText(s,x,y);cx.fillStyle=c;cx.fillText(s,x,y)};
+  for(const b of D.B){const [x,y]=scr(b.x,b.y);if(x<-20||y<-20||x>W+20||y>H+20)continue;cx.beginPath();cx.arc(x,y,5,0,7);cx.fillStyle='#fff';cx.fill();cx.lineWidth=2;cx.strokeStyle='#12489c';cx.stroke();if(S.z>8.3)text(b.i,x+8,y+4,'#12489c')}
+  cx.beginPath();D.pts.forEach((p,i)=>{const q=scr(p.x,p.y);i?cx.lineTo(...q):cx.moveTo(...q)});cx.strokeStyle='#4d0a3a';cx.lineWidth=7;cx.stroke();cx.strokeStyle='#c2188c';cx.lineWidth=4;cx.stroke();
+  D.pts.forEach((p,i)=>{const [x,y]=scr(p.x,p.y);cx.beginPath();cx.arc(x,y,11,0,7);cx.fillStyle='#fff';cx.fill();cx.lineWidth=2.5;cx.strokeStyle='#c2188c';cx.stroke();cx.fillStyle='#15191d';cx.font='600 13px "IBM Plex Mono",monospace';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(i+1,x,y+1);cx.textAlign='left';cx.textBaseline='alphabetic'});
+  if(S.d!==null){const [x,y]=scr(...at(S.d));cx.beginPath();cx.arc(x,y,9,0,7);cx.fillStyle='#ffd700';cx.fill();cx.lineWidth=3;cx.strokeStyle='#15191d';cx.stroke()}
+  // repère du centre : ce que montre la coupe
+  cx.strokeStyle='#15191d';cx.lineWidth=2;cx.beginPath();cx.moveTo(W/2-14,H/2);cx.lineTo(W/2-5,H/2);cx.moveTo(W/2+5,H/2);cx.lineTo(W/2+14,H/2);cx.moveTo(W/2,H/2-14);cx.lineTo(W/2,H/2-5);cx.moveTo(W/2,H/2+5);cx.lineTo(W/2,H/2+14);cx.stroke();
+}
+/** Point de la route le plus proche d'un point de l'écran (distance le long de la route), s'il est à moins de `max` px. */
+function nearest(px,py,max){let best=null,bd=max;for(let d=0;d<=total;d+=0.1*NM){const [x,y]=scr(...at(d)),e=Math.hypot(x-px,y-py);if(e<bd){bd=e;best=d}}return best}
+const fromCenter=()=>{const d=nearest(W/2,H/2,Math.max(70,Math.min(W,H)*.25));S.d=d;cut();readout();draw()};
+let anim=0;
+function goto(d){S.d=d;const t=at(d),s=[...S.c],t0=performance.now();cancelAnimationFrame(anim);const step=n=>{const u=Math.min(1,(n-t0)/250);S.c=[s[0]+(t[0]-s[0])*u,s[1]+(t[1]-s[1])*u];draw();if(u<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step);cut();readout()}
+const ro=new ResizeObserver(()=>{if(!cv)return;const m=$('mapbox'),r=Math.min(devicePixelRatio||1,2);W=m.clientWidth;H=m.clientHeight;cv.width=W*r;cv.height=H*r;draw();cut()});
+const pts=new Map;
+document.addEventListener('pointerdown',e=>{const m=e.target.closest('#mapbox');if(!m)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{m.setPointerCapture(e.pointerId)}catch{}move={d:pts.size===2?Math.hypot(...(([a,b])=>[a.x-b.x,a.y-b.y])([...pts.values()])):0,z:S.z}});
+document.addEventListener('pointermove',e=>{
+  const m=e.target.closest?.('#mapbox')||(pts.has(e.pointerId)&&$('mapbox'));if(!m)return;
+  if(!pts.has(e.pointerId)){if(e.pointerType==='mouse'){const r=m.getBoundingClientRect(),d=nearest(e.clientX-r.left,e.clientY-r.top,40);if(d!==null){S.d=d;cut();readout();draw()}}return}
+  const p=pts.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2){const [a,b]=[...pts.values()],dd=Math.hypot(a.x-b.x,a.y-b.y);if(move.d)S.z=Math.max(6.5,Math.min(11.5,move.z+Math.log2(dd/move.d)));S.c=geo(W/2-dx/2,H/2-dy/2)}else S.c=geo(W/2-dx,H/2-dy);
+  fromCenter()});
+const up=e=>{pts.delete(e.pointerId);move=pts.size?{d:0,z:S.z}:null};
+document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+document.addEventListener('wheel',e=>{if(!e.target.closest('#mapbox'))return;e.preventDefault();S.z=Math.max(6.5,Math.min(11.5,S.z-e.deltaY/300));draw()},{passive:false});
+
+/* ---------- coupe ---------- */
+function cut(){
+  const el=$('cut');if(!el)return;const w=Math.max(280,el.clientWidth-16),h=S.dev==='phone'||innerWidth<700?150:230,L=44,R=8,T=22,B=20,top=8000;
+  const X=d=>L+d/total*(w-L-R),Y=f=>T+(h-T-B)*(1-Math.min(f,top)/top);
+  const ds=S.d===null?[]:samples[Math.round(S.d/(0.25*NM))]||[];
+  let s=`<svg viewBox="0 0 ${w} ${h}" id="cutsvg" role="img" aria-label="Coupe verticale des espaces sur la route">`;
+  for(let f=0;f<=top;f+=2000)s+=`<line x1="${L}" x2="${w-R}" y1="${Y(f)}" y2="${Y(f)}" stroke="#d9d4c5"/><text x="${L-6}" y="${Y(f)+4}" font-size="11" text-anchor="end" font-family="IBM Plex Mono">${f?f/1000+'k':'0'}</text>`;
+  for(const hh of hits){const a=hh.a;if(!S.outside&&hh.st==='out')continue;for(const g of hh.segs){if(!S.outside&&g.st==='out')continue;const lo=a.lo.ref==='SFC'?0:a.lo.ft,up=a.up.ft,on=ds.includes(a),c=COL[a.k];
+    s+=`<rect x="${X(g.e)}" y="${Y(up)}" width="${Math.max(2,X(g.b)-X(g.e))}" height="${Math.max(2,Y(lo)-Y(up))}" fill="${g.st==='in'?'#e8412a':c}" fill-opacity="${on?.32:.12}" stroke="${c}" stroke-width="${on?2.5:1}"${a.lo.ref==='AGL'||a.up.ref==='AGL'?' stroke-dasharray="5 3"':''}><title>${esc(a.n)} ${esc(a.lo.label)}–${esc(a.up.label)}</title></rect>`}}
+  let line='';for(let d=0;d<=total;d+=NM)line+=`${X(d)},${Y(alt(d))} `;
+  s+=`<polyline points="${line}" fill="none" stroke="#c2188c" stroke-width="3"/><line x1="${L}" x2="${w-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#15191d" stroke-width="2"/>`;
+  D.pts.forEach((p,i)=>{s+=`<line x1="${X(p.d)}" x2="${X(p.d)}" y1="${T-6}" y2="${Y(0)}" stroke="#15191d" stroke-dasharray="2 4"/><circle cx="${X(p.d)}" cy="${T-8}" r="9" fill="#fff" stroke="#c2188c" stroke-width="2"/><text x="${X(p.d)}" y="${T-4}" font-size="11" text-anchor="middle" font-family="IBM Plex Mono" font-weight="600">${i+1}</text>`});
+  for(let n=0;n<=total/NM;n+=20)s+=`<text x="${X(n*NM)}" y="${h-4}" font-size="11" text-anchor="middle" font-family="IBM Plex Mono">${n}</text>`;
+  if(S.d!==null)s+=`<line x1="${X(S.d)}" x2="${X(S.d)}" y1="${T-6}" y2="${Y(0)}" stroke="#15191d" stroke-width="2"/><circle cx="${X(S.d)}" cy="${Y(alt(S.d))}" r="7" fill="#ffd700" stroke="#15191d" stroke-width="2.5"/>`;
+  el.innerHTML=s+'</svg>';el.dataset.l=L;el.dataset.w=w;el.dataset.r=R;
+}
+let cutDrag=false;
+const cutAt=e=>{const el=$('cut'),svg=$('cutsvg');if(!svg)return null;const r=svg.getBoundingClientRect(),w=+el.dataset.w,x=(e.clientX-r.left)/r.width*w;return Math.max(0,Math.min(total,(x-+el.dataset.l)/(w-+el.dataset.l-+el.dataset.r)*total))};
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#cut'))return;cutDrag=true;try{e.target.closest('#cut').setPointerCapture(e.pointerId)}catch{}const d=cutAt(e);if(d!==null)goto(d)});
+document.addEventListener('pointermove',e=>{if(cutDrag){const d=cutAt(e);if(d!==null)goto(d)}else if(e.pointerType==='mouse'&&e.target.closest?.('#cut')){const d=cutAt(e);if(d!==null){S.d=d;const [x,y]=scr(...at(d));if(x<20||y<20||x>W-20||y>H-20)goto(d);else{cut();readout();draw()}}}});
+document.addEventListener('pointerup',()=>cutDrag=false);
+
+/* ---------- événements ---------- */
+document.addEventListener('click',e=>{const t=e.target.closest('[data-t]');if(t){S.tab=+t.dataset.t;render()}const d=e.target.closest('[data-d]');if(d){S.dev=d.dataset.d;render()}const h=e.target.closest('[data-h]');if(h){const g=hits[+h.dataset.h].segs[0];goto((g.e+g.b)/2)}});
+document.addEventListener('change',e=>{if(e.target.id==='outs'){S.outside=e.target.checked;samples=[];build();render()}});
+addEventListener('resize',()=>{const p=document.body.classList.contains('phone-ui');document.body.classList.toggle('phone-ui',S.dev==='phone'||innerWidth<700);if(p!==document.body.classList.contains('phone-ui'))render()});
+function render(){shell();if(S.tab===3){requestAnimationFrame(()=>{fromCenter();draw()})}}
+fetch('design-route-data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;D.Cp=d.C.map(p=>{const q=new Path2D();for(let i=0;i<p.length;i+=2)i?q.lineTo(p[i],-my(p[i+1])):q.moveTo(p[0],-my(p[1]));q.closePath();return q});build();S.c=at(total*.22);render()}).catch(()=>{$('body').innerHTML='<p class="soon">Les données ne se sont pas chargées. Recharge la page.</p>'});
+}
+</script>
+</body>
+</html>
