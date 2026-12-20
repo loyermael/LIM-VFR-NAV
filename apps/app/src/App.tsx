@@ -65,7 +65,9 @@ import { WindsTab } from "./WxScreen";
 import { NotamKeyPanel, NotamTab } from "./NotamTab";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { FRENCH_FIRS, deleteNotams, fetchIcaoNotams, icaoAt, loadNotams, mergeNotams, notamsAtAirfield, notamsForFlight, parseNotams, saveNotams, type NotamSet } from "./notam";
-import { BriefingTab, MetarTab, SigmetTab, TafTab, type WxCommon } from "./WxTabs";
+import { RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
+import { wxStart } from "./wxRoute";
+import { localTime } from "./wxFormat";
 import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet } from "./wxData";
 import { fetchWindsMany, loadWindCache, windKey } from "./windClient";
 import { DeviceBarometer, SimulatedBarometer, type PressureSource } from "./pressureSource";
@@ -77,14 +79,14 @@ const NAV_TABS: Key[] = ["nav.tabRoutes", "nav.log", "nav.fuel", "nav.spaces", "
 const AIRCRAFT_TABS: Key[] = ["ac.tabSheet", "nav.wb"];
 const SETTINGS_TABS: Key[] = ["set.tabDisplay", "set.tabUnits", "set.tabLinks", "set.tabBackup"];
 const SCREEN_TITLE: Record<string, Key> = { nav: "tb.route", aircraft: "tb.aircraft", wx: "tb.weather", traces: "tb.timer", data: "tb.data", docs: "tb.docs", settings: "set.title" };
-const WX_TABS: Key[] = ["wx.briefing", "wx.metar", "wx.taf", "wx.sigmet", "wx.winds"];
+const WX_TABS: Key[] = ["wx.route", "wx.winds", "wx.stations"];
 const TRACES_TABS: Key[] = ["tm.tabTimers", "tm.tabTraces"];
 const DOCS_TABS: Key[] = ["docs.documents"];
 /** Icône de chaque onglet (icône au-dessus du texte). Une icône = un sens : « route » = la route, etc. */
 const TAB_ICON: Partial<Record<Key, IconName>> = {
   "nav.tabRoutes": "route", "nav.log": "clipboard-list", "nav.spaces": "layers", "wx.notam": "scroll-text",
   "ac.tabSheet": "id-card", "nav.wb": "scale", "nav.fuel": "fuel",
-  "wx.briefing": "newspaper", "wx.metar": "cloud", "wx.taf": "calendar-clock", "wx.sigmet": "cloud-lightning", "wx.winds": "wind",
+  "wx.route": "route", "wx.winds": "wind", "wx.stations": "search",
   "tm.tabTimers": "timer", "tm.tabTraces": "history", "docs.documents": "file-text",
   "set.tabDisplay": "sun-moon", "set.tabUnits": "ruler", "set.tabLinks": "radio", "set.tabBackup": "file-down",
 };
@@ -991,6 +993,11 @@ export function App() {
       : null),
     [route, logTas, logFlow, now],
   );
+  /** Branches pour l'heure de passage (météo) : temps avec vent si on l'a. null = vitesse propre inconnue. */
+  const wxLegs = useMemo(
+    () => (navLog ? navLog.legs.map((l) => ({ distance: l.distance as number, seconds: (l.timeWithWind ?? l.timeNoWind) as number })) : route && route.points.length < 2 ? [] : null),
+    [navLog, route],
+  );
   /** UNE SEULE fiche carburant (fuel.ts) : log, Carburant, Centrage et PDF n'en recalculent rien. */
   const fuelSheet = useMemo(() => computeFuelSheet({ log: navLog, aircraft: ac.active, loads: ac.loads, plan: ac.plan }), [navLog, ac.active, ac.loads, ac.plan]);
   const setOnboard = (liters: number) => {
@@ -1772,6 +1779,10 @@ export function App() {
                 <h2>
                   {screen === "soon" ? T(soonTitle) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
                 </h2>
+                {screen === "wx" && tab < 2 && route && route.points.length > 0 && (() => {
+                  const st = wxStart(route.departureMs, now);
+                  return <div className="sh-sub">{route.name} · {st.kind === "planned" ? `${T("wxr2.departure")} ${localTime(st.startMs, now, lang)}` : T("wxr2.departureNow")}</div>;
+                })()}
                 {aircraftDetail && tab === 0 && ac.active?.registration && <div className="sh-sub">{ac.active.name}</div>}
                 {((aircraftDetail && tab === 1) || (screen === "nav" && (tab === 2 || tab === 3))) && route && (
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
@@ -1925,6 +1936,8 @@ export function App() {
             {chartBusy && <p className="muted small" role="status">{chartBusy}</p>}
             {chartNotice && <p className="error" role="alert">{T("chart.notPersisted")}</p>}
             {chartError && <p className="error" role="alert">{T("chart.error")} — {chartError}</p>}
+            <h3>{T("tb.weather")}</h3>
+            <WxImport lang={lang} busy={wxBusy} problems={wxProblems} onImport={(f) => void importWx(f)} />
             <h3>{T("aero.title")}</h3>
             {!aspSet && !aptSet && <p className="muted small">{T("aero.none")}</p>}
             {([[T("aero.airspaces"), aspSet], [T("aero.airfields"), aptSet]] as const).map(([label, set]) =>
@@ -1976,18 +1989,16 @@ export function App() {
             {overlayError && <p className="error" role="alert">{T("overlay.error")} — {overlayError}</p>}
                 </details>
               </div>
-            ) : screen === "wx" && tab < 4 ? (
+            ) : screen === "wx" && tab !== 1 ? (
               (() => {
-                const startMs = route?.departureMs ?? now;
-                const km = route && perf.tasMps ? Math.max(1, route.points.reduce((acc, pt, i, a) => (i === 0 ? 0 : acc + distance((a[i - 1] as typeof pt).position, pt.position)), 0)) / perf.tasMps : 3 * 3600;
                 const common: WxCommon = {
                   lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
-                  metars: metarSet, tafs: tafSet, sigmets: sigmetSet, window: { startMs, endMs: startMs + km * 1000 },
-                  problems: wxProblems, busy: wxBusy, onImport: (f) => void importWx(f),
+                  metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
                   onRefresh: pack.refresh, refreshing: pack.checking, onOpenData: () => open("data"),
                   onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
+                  onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
                 };
-                return tab === 0 ? <BriefingTab {...common} /> : tab === 1 ? <MetarTab {...common} /> : tab === 2 ? <TafTab {...common} /> : <SigmetTab {...common} />;
+                return tab === 0 ? <RouteWxTab {...common} /> : <StationsTab {...common} />;
               })()
             ) : screen === "nav" && tab === 2 ? (
               <FuelTab
@@ -2035,13 +2046,16 @@ export function App() {
                   />
                 );
               })()
-            ) : screen === "wx" && tab === 4 ? (
+            ) : screen === "wx" && tab === 1 ? (
               <WindsTab
                 lang={lang}
                 prefs={prefs}
                 route={route}
                 gps={fix && status !== "lost" ? fix.position : null}
-                tasMps={perf.tasMps}
+                tasMps={logTas}
+                startMs={wxStart(route?.departureMs ?? null, now).startMs}
+                onFillAltitudes={() => { open("nav"); fillAltitudes(); }}
+                onOpenAircraft={() => open("aircraft")}
                 nowMs={now}
                 forecasts={windForecasts}
                 busy={windBusy}

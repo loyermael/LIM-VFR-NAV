@@ -1,7 +1,11 @@
 import { Button } from "./ui/Button";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "./ui/Icon";
+import { Answer } from "./ui/Answer";
+import { localTime, ageText } from "./wxFormat";
+import { windEffect } from "./wxRoute";
 import {
-  formatDuration, formatQuantity, legWindsFromForecasts, unitLabel,
+  formatQuantity, initialBearing, legWindsFromForecasts, unitLabel, windComponents,
   type LatLon, type LegWindEstimate, type UnitPrefs, type WindForecast,
 } from "@lim/core";
 import { t, type Key, type Lang } from "./i18n";
@@ -25,6 +29,10 @@ interface WindsProps {
   onLoad: (points: LatLon[]) => void;
   /** Applique les vents estimés aux branches de la route. */
   onApply: (estimates: LegWindEstimate[]) => void;
+  /** Départ retenu (maintenant si l'heure prévue est dépassée). */
+  startMs: number;
+  onFillAltitudes: () => void;
+  onOpenAircraft: () => void;
 }
 
 /** Onglet « Vents » : tableau des 18 niveaux de pression sur 24 h en un point, et vents de la route issus du modèle. */
@@ -61,8 +69,8 @@ export function WindsTab(p: WindsProps) {
   const estimates = useMemo(() => {
     if (!p.route || p.route.points.length < 2 || p.tasMps === null) return null;
     const fcs = p.route.points.map((pt) => p.forecasts.get(windKey(pt.position.lat, pt.position.lon)) ?? null);
-    return legWindsFromForecasts(p.route.points, fcs, p.route.departureMs ?? p.nowMs, p.tasMps as never);
-  }, [p.route, p.forecasts, p.tasMps, p.nowMs]);
+    return legWindsFromForecasts(p.route.points, fcs, p.startMs, p.tasMps as never);
+  }, [p.route, p.forecasts, p.tasMps, Math.floor(p.startMs / 60_000)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reasonText = (r: LegWindEstimate["reason"]) =>
     r === "no-altitude" ? T("wxw.needAlt") : r === "no-forecast" ? T("wxw.noforecast") : T("wxw.outofrange");
@@ -70,38 +78,71 @@ export function WindsTab(p: WindsProps) {
   const ageMin = forecast ? Math.floor((p.nowMs - forecast.fetchedAt) / 60_000) : null;
   const stale = forecast ? p.nowMs - forecast.fetchedAt > WIND_STALE_MS : false;
 
+  // Chargement à l'ouverture de l'onglet : une seule fois par jeu de points, seulement si une prévision manque ou a vieilli.
+  const wanted = allPoints();
+  const missing = wanted.some((x) => { const f = p.forecasts.get(windKey(x.lat, x.lon)); return !f || p.nowMs - f.fetchedAt > WIND_STALE_MS; });
+  const key = points.map((x) => windKey(x.position.lat, x.position.lon)).join("|");
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (points.length === 0 || p.busy || !missing || asked.current === key) return;
+    asked.current = key;
+    p.onLoad(wanted);
+  }, [key, missing, p.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [applied, setApplied] = useState(false);
+  const got = points.map((x) => p.forecasts.get(windKey(x.position.lat, x.position.lon))?.fetchedAt).filter((x): x is number => x !== undefined);
+  const oldest = got.length ? Math.min(...got) : null;
+  const effect = p.route && estimates && p.tasMps !== null ? windEffect(p.route.points, estimates, p.tasMps) : null;
+  const kt = (ms: number) => `${formatQuantity("groundSpeed", p.prefs, Math.abs(ms) as never)} ${unitLabel("groundSpeed", p.prefs)}`;
+  const minutes = effect ? Math.round(effect.extraSeconds / 60) : 0;
+  const noAlt = estimates !== null && estimates.some((e) => e.reason === "no-altitude");
+  const duration = effect ? Math.round(effect.totalSeconds / 60) : 0;
+  const flight = `${T("wxw.flight")} ${duration < 60 ? `${duration} min` : `${Math.floor(duration / 60)} h ${pad(duration % 60)}`}`;
+  const face = (head: number) => (Math.abs(head) < 1 ? T("wxw.side") : <><small>{T(head > 0 ? "wxw.head" : "wxw.tail")}</small><span className="nw">{kt(head)}</span></>);
+
   return (
     <div className="navscreen">
-      <p className="muted small">{T("wxw.model")}</p>
-      {!fallback && <p className="muted">{T("wxw.noPoint")}</p>}
-      <div className="choices">
-        <Button role="primary" disabled={!fallback || p.busy} onClick={() => p.onLoad(allPoints())}>
-          {p.busy ? T("wxw.loading") : T("wxw.load")}
-        </Button>
-      </div>
+      {points.length < 2 ? <Answer level="info" title={T("wxb.norouteTitle")}>{T("wxw.noPoint")}</Answer>
+        : p.tasMps === null ? <Answer level="caution" title={T("wxr2.noSpeed")} action={<Button role="primary" onClick={p.onOpenAircraft}>{T("wxr2.chooseAircraft")}</Button>}>{T("wxw.needTas")}</Answer>
+        : noAlt ? <Answer level="caution" title={T("wxw.altTitle")} action={<Button role="primary" icon="pencil" onClick={p.onFillAltitudes}>{T("sp.fillAlt")}</Button>}>{T("wxw.altText")}</Answer>
+        : effect ? (
+          <Answer level="info" title={Math.abs(effect.headwind) < 1 ? T("wxw.calm") : `${T(effect.headwind > 0 ? "wxw.headAvg" : "wxw.tailAvg")} ${kt(effect.headwind)}`}>
+            {flight}{minutes === 0 ? ` ${T("wxw.same")}` : `${T(minutes > 0 ? "wxw.longer" : "wxw.shorter").replace("{n}", String(Math.abs(minutes)))}`}
+          </Answer>
+        ) : p.busy ? <p className="muted" role="status">{T("wxw.loading")}</p>
+        : <Answer level="caution" title={T("wxw.partial")}>{T("wxw.partialText")}</Answer>}
       {p.error && <p className="error" role="alert">{T("wxw.error")} — {p.error}</p>}
+      {fallback && (
+        <div className="wx-fresh">
+          <span className={oldest !== null && p.nowMs - oldest > WIND_STALE_MS ? "wx-old" : undefined}>{oldest === null ? T("wxw.none") : T("wxw.received").replace("{age}", ageText(Math.max(0, Math.floor((p.nowMs - oldest) / 60_000))))}</span>
+          <Button icon="refresh-cw" disabled={p.busy} aria-busy={p.busy} onClick={() => { setApplied(false); p.onLoad(wanted); }}>{p.busy ? T("wxw.loading") : T("wxd.refresh")}</Button>
+        </div>
+      )}
 
-      {p.route && p.route.points.length >= 2 && (
+      {p.route && estimates && estimates.length > 0 && !noAlt && (
         <>
-          <h3>{T("wxw.routeWinds")}</h3>
-          {p.tasMps === null && <p className="muted small">{T("wxw.needTas")}</p>}
-          {estimates && estimates.length > 0 && estimates.every((e) => e.reason === "no-altitude") && <p className="error" role="alert">{T("wxw.needAltAll")}</p>}
-          {estimates && !estimates.every((e) => e.reason === "no-altitude") && estimates.map((e) => (
-            <div className="point-row" key={e.leg} style={{ gridTemplateColumns: "28px 1fr auto" }}>
-              <b className="mono">{e.leg + 1}</b>
-              <span className="mono">
-                {e.wind
-                  ? `${pad(Math.round(e.wind.direction) % 360, 3)}°V / ${spd(e.wind.speed)} ${unitLabel("groundSpeed", p.prefs)} · ${altShown(e.altitude as number | null)} ${unitLabel("altitude", p.prefs)} · ${hourLabel(e.timeMs)}`
-                  : reasonText(e.reason)}
-              </span>
-            </div>
-          ))}
-          <div className="choices">
-            <button disabled={!estimates || !estimates.some((e) => e.wind !== null)} onClick={() => estimates && p.onApply(estimates)}>
-              {T("wxw.apply")}
-            </button>
-          </div>
-          <p className="muted small">{T("wxw.applyHelp")}</p>
+          <table className="wxwt">
+            <thead><tr><th>{T("wxw.leg")}</th><th>{T("wxm.wind")}</th><th>{T("wxw.effect")}</th></tr></thead>
+            <tbody>
+              {estimates.map((e) => {
+                const from = p.route!.points[e.leg]!, to = p.route!.points[e.leg + 1]!;
+                return (
+                  <tr key={e.leg}>
+                    <td><b>{to.name}</b><small>{altShown(e.altitude as number | null)} {unitLabel("altitude", p.prefs)} · {localTime(e.timeMs, p.nowMs, p.lang)}</small></td>
+                    {e.wind ? (
+                      <>
+                        <td><span className="wxarrow" style={{ transform: `rotate(${e.wind.direction - 90}deg)` }}><Icon name="arrow-left" size={20} /></span><span className="nw">{pad(Math.round(e.wind.direction) % 360, 3)}° {kt(e.wind.speed)}</span></td>
+                        <td>{face(windComponents(initialBearing(from.position, to.position), e.wind).headwind)}</td>
+                      </>
+                    ) : <td colSpan={2}>{reasonText(e.reason)}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {applied
+            ? <p className="stat-good" role="status"><Icon name="circle-check" size={20} /> {T("wxw.applied")}</p>
+            : <Button role="primary" icon="circle-check" disabled={!estimates.some((e) => e.wind !== null)} onClick={() => { p.onApply(estimates); setApplied(true); }}>{T("wxw.apply")}</Button>}
         </>
       )}
       <Section plain id="table" title={T("wxw.tableTitle")} ok open={openTable} onToggle={() => setOpenTable(!openTable)}>
@@ -119,7 +160,7 @@ export function WindsTab(p: WindsProps) {
       {forecast && (
         <>
           <p className={stale ? "error" : "muted small"}>
-            {T("wxw.age")} {ageMin === null ? "" : ageMin < 60 ? `${ageMin} min` : formatDuration(ageMin * 60).replace(/:\d\d$/, "")}
+            {T("wxw.age")} {ageMin === null ? "" : ageText(ageMin)}
             {stale ? ` — ${T("wxw.stale")}` : ""}
           </p>
           <div className="tablewrap">
@@ -158,6 +199,7 @@ export function WindsTab(p: WindsProps) {
       )}
 
       </Section>
+      <p className="src">{T("wxw.model")}</p>
     </div>
   );
 }

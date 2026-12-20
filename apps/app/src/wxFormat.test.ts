@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNIT_PREFS, feet, feetToMeters, knots, knotsToMps, type Conditions } from "@lim/core";
-import { ageText, cloudsText, hazardLabel, levelsText, stationName, temperatureText, worstCategory, utcDateTime, utcRange, utcTime, visibilityText, windText } from "./wxFormat";
+import { ageText, ceilingShort, cloudsText, conditionsText, localTime, phenomenaText, hazardLabel, levelsText, stationName, temperatureText, worstCategory, utcDateTime, utcRange, utcTime, visibilityText, windText } from "./wxFormat";
 
 const kt = (v: number) => knotsToMps(knots(v));
 const P = DEFAULT_UNIT_PREFS;
@@ -96,4 +96,27 @@ describe("pire condition près de la route", () => {
     expect(worstCategory([e("LFAA", "VFR"), e("LFBB", null)])).toMatchObject({ ok: false, unknown: 1 });
   });
   it("rien de lisible : pas de réponse", () => { expect(worstCategory([e("LFAA", null)])).toBeNull(); expect(worstCategory([])).toBeNull(); });
+});
+
+describe("textes simples", () => {
+  const c = { windDirection: 200, windSpeed: 5, windGust: null, visibility: { meters: 1500, orMore: false }, weather: "+TSRA BR XX", clouds: [], ceiling: 121.9, category: "LIFR" } as never;
+  it("phenomenaText : mots simples, code inconnu gardé", () => {
+    expect(phenomenaText("-RA BR", "fr")).toBe("pluie (faible), brume");
+    expect(phenomenaText("+TSRA XX", "en")).toBe("heavy thunderstorm with rain, XX");
+    expect(phenomenaText("NSW", "fr")).toBe("");
+    expect(phenomenaText(null, "fr")).toBe("");
+  });
+  it("conditionsText : seulement ce qui est donné", () => {
+    expect(conditionsText(c, DEFAULT_UNIT_PREFS, "fr", false)).toBe("plafond 400 ft, 1500 m, orage avec pluie (fort), brume, XX");
+  });
+  it("ceilingShort : inconnu n'est pas « aucun »", () => {
+    const k = (o: object) => ({ ...(c as object), ceiling: null, ...o }) as never;
+    expect(ceilingShort(k({ category: "VFR" }), "fr")).toBe("aucun");
+    expect(ceilingShort(k({ category: null, visibility: null }), "fr")).toBe("—");
+  });
+  it("localTime : le jour apparaît si ce n'est pas aujourd'hui", () => {
+    const now = new Date(2026, 11, 20, 12, 0).getTime();
+    expect(localTime(new Date(2026, 11, 20, 14, 5).getTime(), now, "fr")).toBe("14:05");
+    expect(localTime(new Date(2026, 11, 21, 8, 0).getTime(), now, "fr")).toMatch(/lun\.? 08:00/);
+  });
 });

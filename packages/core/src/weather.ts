@@ -17,6 +17,8 @@ export interface CloudLayer {
   readonly cover: CloudCover;
   /** Hauteur de la base au-dessus du sol (mètres), ou null si non rapportée. */
   readonly base: Meters | null;
+  /** Cumulonimbus ou cumulus bourgeonnant, si le message le précise. */
+  readonly type?: "CB" | "TCU";
 }
 
 export interface Conditions {
@@ -61,6 +63,8 @@ export interface TafPeriod {
   readonly conditions: Conditions;
   /** Texte que le service n'a pas su décoder (à lire dans le TAF brut). */
   readonly notDecoded: string | null;
+  /** BECMG : instant où l'évolution est terminée ; jusque-là, l'ancien temps reste possible. */
+  readonly becomesBy?: number;
 }
 
 export interface Taf {
@@ -120,7 +124,8 @@ function clouds(raw: unknown): CloudLayer[] {
   const out: CloudLayer[] = [];
   for (const c of raw as { cover?: unknown; base?: unknown }[]) {
     if (typeof c?.cover === "string" && COVERS.includes(c.cover)) {
-      out.push({ cover: c.cover as CloudCover, base: isNum(c.base) ? feetToMeters(feet(c.base)) : null });
+      const type = (c as { type?: unknown }).type;
+      out.push({ cover: c.cover as CloudCover, base: isNum(c.base) ? feetToMeters(feet(c.base)) : null, ...(type === "CB" || type === "TCU" ? { type } : {}) });
     }
   }
   return out;
@@ -207,6 +212,7 @@ export function parseAwcTafs(raw: unknown): WxParseResult<Taf> {
         probability: isNum(f["probability"]) ? f["probability"] : null,
         conditions: conditions(f),
         notDecoded: str(f["notDecoded"]) || null,
+        ...(isNum(f["timeBec"]) ? { becomesBy: f["timeBec"] * 1000 } : {}),
       });
     }
     if (periods.length === 0) { skipped++; continue; }
@@ -283,6 +289,72 @@ export function tafPeriodsAt(taf: Pick<Taf, "periods">, timeMs: number): { base:
   // Une évolution BECMG remplace la base une fois terminée : on retient la plus récente des périodes de base ou BECMG commencées.
   const baseCandidates = at.filter((p) => p.change === null || p.change === "BECMG").sort((a, b) => b.from - a.from);
   return { base: baseCandidates[0] ?? null, overlays: at.filter((p) => p.change === "TEMPO" || p.change === "PROB") };
+}
+
+/**
+ * Évolution temporaire complétée par le temps de fond : un TEMPO ne cite que ce qui change (« PROB40 TEMPO BKN002 » ne donne pas
+ * de visibilité). Sans cette fusion, un plafond très bas resterait sans catégorie, donc invisible.
+ */
+export function mergeConditions(base: Conditions, over: Conditions): Conditions {
+  const visibility = over.visibility ?? base.visibility;
+  const sky = over.clouds.length > 0 || over.ceiling !== null ? over : base;
+  const wind = over.windSpeed !== null ? over : base;
+  return {
+    windDirection: wind.windDirection, windSpeed: wind.windSpeed, windGust: wind.windGust,
+    visibility,
+    weather: over.weather ?? base.weather,
+    clouds: sky.clouds,
+    ceiling: sky.ceiling,
+    category: flightCategory(visibility === null ? null : visibility.meters, sky.ceiling),
+  };
+}
+
+export interface TafPossible {
+  /** TEMPO / PROB = par moments ou possible ; CHANGE = autre temps de fond, juste avant ou juste après. */
+  readonly kind: "TEMPO" | "PROB" | "CHANGE";
+  readonly from: number;
+  readonly to: number;
+  readonly probability: number | null;
+  readonly conditions: Conditions;
+  readonly notDecoded: string | null;
+}
+
+export interface TafOutlook {
+  /** Temps de fond prévu à l'instant demandé. */
+  readonly base: TafPeriod;
+  /** Tout ce qui est aussi possible autour de cet instant. */
+  readonly others: readonly TafPossible[];
+}
+
+/** Marge autour de l'heure de passage (un retard de quelques minutes ne doit pas faire manquer une dégradation). JUGÉ. */
+export const TAF_MARGIN_MS = 30 * 60_000;
+
+/** Ce que le TAF prévoit autour d'un instant, ou null si l'instant est hors de sa validité. */
+export function tafOutlook(taf: Pick<Taf, "periods" | "validFrom" | "validTo">, atMs: number, marginMs = TAF_MARGIN_MS): TafOutlook | null {
+  if (atMs < taf.validFrom || atMs >= taf.validTo) return null;
+  const isMain = (p: TafPeriod) => p.change === null || p.change === "BECMG";
+  // À heure de début égale, l'évolution (BECMG) vient après la période de base qu'elle remplace.
+  const mains = taf.periods.filter(isMain).sort((a, b) => a.from - b.from || Number(a.change === "BECMG") - Number(b.change === "BECMG"));
+  let k = -1;
+  mains.forEach((p, i) => { if (p.from <= atMs) k = i; });
+  const base = mains[k];
+  if (!base) return null;
+  const others: TafPossible[] = [];
+  const change = (p: TafPeriod, from: number, to: number) => others.push({ kind: "CHANGE", from, to, probability: null, conditions: p.conditions, notDecoded: p.notDecoded });
+  // Temps précédents encore possibles : évolution pas terminée, ou changement tout récent.
+  for (let i = k; i > 0; i--) {
+    const cur = mains[i] as TafPeriod;
+    const until = cur.becomesBy ?? cur.from;
+    if (atMs - marginMs >= until) break;
+    const prev = mains[i - 1] as TafPeriod;
+    change(prev, prev.from, until);
+  }
+  for (const p of mains.slice(k + 1)) if (p.from <= atMs + marginMs) change(p, p.from, p.to);
+  for (const p of taf.periods) {
+    if (isMain(p) || p.from > atMs + marginMs || p.to <= atMs - marginMs) continue;
+    others.push({ kind: p.change === "PROB" ? "PROB" : "TEMPO", from: p.from, to: p.to, probability: p.probability, conditions: mergeConditions(base.conditions, p.conditions), notDecoded: p.notDecoded });
+  }
+  return { base, others };
 }
 
 /** Dernier METAR de chaque station (le plus récent l'emporte). */
