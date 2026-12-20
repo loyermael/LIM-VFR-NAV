@@ -1554,5 +1554,8 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .maptop .banner.gpsmsg .banner-more { margin-left: 0; }
 .maptop .banner.gpsmsg .banner-x { width: 32px; min-height: 32px; }
 .maptop:has(.gpsmsg) .routechip-wrap { flex: 0 1 auto; }
+/* Collée au nom de la route : un seul bloc, sans trou de carte entre les deux. */
+.stage .maptop .routechip-wrap + .banner.gpsmsg { margin-left: calc(-1 * var(--sp-2)); border-left-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.maptop:has(.gpsmsg) .routechip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 /* Fenêtre peu haute : la colonne de boutons monte jusqu'en haut, la ligne commence à sa droite. */
 @media (min-width: 601px) and (max-height: 700px) { .maptop { left: calc(2 * var(--sp-3) + var(--h-control) + env(safe-area-inset-left)); } }
