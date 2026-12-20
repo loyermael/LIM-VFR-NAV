@@ -249,3 +249,31 @@ export function arrivalSheet(i: Pick<AutoFieldsInput, "prefs" | "log" | "airfiel
     runways: ad.runways.map((r) => ({ designator: r.designator, length: r.lengthM ? `${Math.round(r.lengthM)} m` : "", surface: r.paved === true ? "paved" : r.paved === false ? "unpaved" : "unknown" })),
   };
 }
+
+/** Marge au-dessus de Z min en dessous de laquelle la branche passe en orange (pieds). JUGÉ, validé sur maquette. */
+export const Z_MARGIN_FT = 300;
+
+/** Altitude saisie à la main : « 2400 », « 2 400 ft », « 2,400 » ; null si vide, NaN si illisible (un niveau de vol n'est pas une altitude). */
+export function parseZmin(text: string): number | null {
+  const s = text.replace(/\s/g, "").replace(/(ft|m)$/i, "");
+  if (s === "") return null;
+  if (/^\d{1,2}[.,]\d{3}$/.test(s)) return Number(s.replace(/[.,]/, ""));
+  return /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(",", ".")) : NaN;
+}
+
+export interface ZCheck { readonly level: "bad" | "near" | "unreadable"; /** Altitude prévue − Z min (unité d'affichage) ; 0 si illisible. */ readonly diff: number }
+
+/**
+ * Altitude prévue de la branche comparée à la Z min saisie, dans l'unité d'affichage ; null = rien à signaler (ou rien de saisi).
+ * La descente finale vers le terrain d'arrivée passe forcément sous la Z min de la branche : elle n'est pas signalée.
+ */
+export function checkZmin(leg: Pick<LogLeg, "z" | "trend">, zmin: string, isLast: boolean, unit: string): ZCheck | null {
+  const min = parseZmin(zmin);
+  if (min === null) return null;
+  if (Number.isNaN(min)) return { level: "unreadable", diff: 0 };
+  const z = parseZmin(leg.z);
+  if (z === null || Number.isNaN(z) || (isLast && leg.trend === "descent")) return null;
+  const diff = Math.round(z - min);
+  if (diff < 0) return { level: "bad", diff };
+  return diff < (unit === "m" ? Z_MARGIN_FT * FT : Z_MARGIN_FT) ? { level: "near", diff } : null;
+}

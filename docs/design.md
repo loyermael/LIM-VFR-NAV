@@ -84,3 +84,9 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Alerte GPS une seule fois** : bannière jusqu'à ce qu'on la touche, puis pastille ; un changement d'état du GPS ramène la bannière. Jamais de disparition automatique.
 - **Instruments** : libellés courts sur une ligne ; la référence d'altitude (QNH, BARO, GPS) est sous la valeur et toujours affichée.
 - **Bouton indisponible** : neutre, en pointillés, jamais jaune pâle ; dire la raison à côté quand elle n'est pas évidente. Fermer : 48 px. Texte : 12 px minimum. Pas de barre pour un seul onglet.
+
+## Altitude mini et jeux de chiffres (20/12/2026, maquette `apps/app/design-altitude.html`)
+- **Z min dans le Log** : rouge si l'altitude prévue est sous la Z min saisie, orange s'il reste moins de 300 ft (JUGÉ) ; toujours un symbole et une phrase en haut du Log en plus de la couleur. Rien sans saisie, rien pour la descente finale vers l'arrivée. Une saisie illisible (« FL030 ») est dite, jamais ignorée en silence.
+- **Deux jeux de chiffres** : bouton « 1/2 » en bas à droite de la carte ou glissement horizontal sur les chiffres ; le choix est gardé. Prochain point et altitude ne changent jamais de place, ni les cases de hauteur. Jeu 2 : UTC, heure locale, altitude prévue (et Z min), arrivée.
+- **Heure d'arrivée** : distance restante à la vitesse sol du moment ; `---` sous 20 kt.
+- Le bouton s'efface quand une fiche est ouverte, et quand le profil est affiché sur un téléphone couché ; le glissement reste possible.

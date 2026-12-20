@@ -1435,3 +1435,31 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
   .stage > .sheet { left: auto; top: 0; width: min(340px, 58%); max-width: none; max-height: none; border-top: 0; border-left: var(--rule-heavy); }
   .stage .fprofile { left: calc(2 * var(--sp-3) + var(--h-prep) + env(safe-area-inset-left)); right: calc(2 * var(--sp-3) + var(--h-prep)); }
 }
+
+/* ---------- Altitude mini du Log et jeux de chiffres (maquette design-altitude.html) ---------- */
+.zsum { display: grid; gap: var(--sp-2); }
+.zsum:empty { display: none; }
+.zsum > div { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border: 2px solid var(--ink); font-weight: 600; }
+.zsum .icon { flex: none; }
+.zsum .bad, .ls-table .lt-z.z-bad { background: var(--signal); color: var(--on-signal); }
+.zsum .near, .ls-table .lt-z.z-near { background: var(--caution); color: var(--on-caution); }
+.ls-table .lt-z.z-bad .arrow, .ls-table .lt-z.z-near .arrow { display: flex; align-items: center; gap: 2px; color: inherit; opacity: 1; }
+.ls-table .lt-z.z-bad input.zmin, .ls-table .lt-z.z-near input.zmin { background: var(--field); color: var(--ink); border: 1px solid var(--ink); font-weight: 700; }
+/* Même hauteur de case dans les deux jeux : la carte ne bouge pas quand on en change. */
+.cell { min-height: var(--h-strip); }
+.datagrid { touch-action: pan-y; user-select: none; }
+.swapbtn { position: absolute; right: calc(var(--sp-3) + env(safe-area-inset-right)); bottom: var(--sp-3); z-index: 2; min-width: 86px; min-height: var(--h-control); padding: 0 var(--sp-3); justify-content: center; box-shadow: var(--shadow-pop); font-family: var(--font-mono); font-size: var(--fs-16); }
+.stage.split .swapbtn { right: calc(600px + var(--sp-3)); }
+/* Une fiche ouverte prend cette place ; le glissement sur les chiffres reste possible. */
+.stage:has(> .sheet) .swapbtn { display: none; }
+/* Sources de la carte : à gauche du bouton. */
+.stage:has(> .swapbtn) .map .maplibregl-ctrl-bottom-right { right: calc(86px + 2 * var(--sp-3) + env(safe-area-inset-right)); max-width: calc(100% - 86px - var(--h-control) - 4 * var(--sp-3)); }
+/* Profil en vol : au-dessus du bouton quand il prendrait sa place. */
+@media (max-width: 1000px) { .stage .fprofile { bottom: calc(2 * var(--sp-3) + var(--h-control)); } }
+@media (min-width: 1100px) { .stage.split .fprofile { bottom: calc(2 * var(--sp-3) + var(--h-control)); } }
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 1000px) and (max-height: 500px) {
+  .swapbtn { right: var(--sp-3); min-height: var(--h-prep); }
+  /* Carte trop basse pour les deux : le bouton laisse la place au profil, le glissement reste. */
+  .stage:has(.fprofile) .swapbtn { display: none; }
+  .stage .fprofile { bottom: calc(var(--sp-3) + 22px); }
+}

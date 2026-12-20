@@ -185,3 +185,22 @@ export function loadFlightProfile(): FlightProfilePrefs {
 export function saveFlightProfile(v: FlightProfilePrefs): void {
   try { localStorage.setItem(FLIGHT_PROFILE_KEY, JSON.stringify(v)); } catch { /* stockage bloqué : valable pour la session */ }
 }
+
+const BAR_SET_KEY = "lim.barSet.v1";
+
+/** Jeu de chiffres affiché sur la carte, gardé sur cet appareil. */
+export function loadBarSet(): 0 | 1 {
+  try {
+    return localStorage.getItem(BAR_SET_KEY) === "1" ? 1 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveBarSet(v: 0 | 1): void {
+  try {
+    localStorage.setItem(BAR_SET_KEY, String(v));
+  } catch {
+    /* stockage bloqué : valable pour la session */
+  }
+}

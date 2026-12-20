@@ -2,7 +2,7 @@ import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { useEffect, useState, type ReactNode } from "react";
 import { t, type Key, type Lang } from "./i18n";
-import { hrDeviation, loadLogForm, saveLogForm, type ArrivalSheet, type LogModel } from "./logModel";
+import { checkZmin, hrDeviation, loadLogForm, saveLogForm, type ArrivalSheet, type LogModel } from "./logModel";
 import type { FuelSheet, FuelView } from "./fuel";
 import { UnitField } from "./ui/UnitField";
 
@@ -82,6 +82,9 @@ export function LogSheet(p: {
   const [showAlt, setShowAlt] = useState(false);
   const altShown = showAlt || ["deg", "toda3", "lda3"].some((k) => val(k) !== "");
   const pt = (j: number) => m.points[j];
+  const zChecks = m.legs.map((l, i) => checkZmin(l, form[`z${i}`] ?? "", i === m.legs.length - 1, p.altUnit));
+  const Z_ORDER = { bad: 0, near: 1, unreadable: 2 } as const;
+  const zAlerts = zChecks.flatMap((c, i) => (c ? [{ ...c, i }] : [])).sort((a, b) => Z_ORDER[a.level] - Z_ORDER[b.level]);
   const noteDefault = (j: number) => [pt(j)?.freq, pt(j)?.alt].filter(Boolean).join(" · ");
   const surfaceText = (s: "paved" | "unpaved" | "unknown") => (s === "paved" ? T("log.rwy.paved") : s === "unpaved" ? T("log.rwy.unpaved") : "—");
 
@@ -138,6 +141,14 @@ export function LogSheet(p: {
       </div>
 
       <h3>{T("log.logTitle")}</h3>
+      <div className="zsum" role="status">
+        {zAlerts.map((a) => (
+          <div key={a.i} className={a.level}>
+            <Icon name={a.level === "bad" ? "triangle-alert" : a.level === "near" ? "diamond-alert" : "info"} size={20} />
+            <span>{pt(a.i)?.name} → {pt(a.i + 1)?.name} : {a.level === "unreadable" ? T("log.z.unreadable") : T(a.level === "bad" ? "log.z.bad" : "log.z.near").replace("{d}", `${Math.abs(a.diff)} ${p.altUnit}`)}</span>
+          </div>
+        ))}
+      </div>
       {/* Tableau en quinconce, comme le log papier : chaque report est à cheval sur la jonction de deux branches. */}
       <div className="ls-table">
         <div className="lt-head lt-z" title={T("log.leg.zmin")}><span>Z vol</span><span>Z min</span></div>
@@ -150,9 +161,11 @@ export function LogSheet(p: {
         {m.legs.map((l, i) => {
           const row = 2 * i + 3;
           const cls = `${i % 2 ? " alt" : ""}${p.activeLeg === i ? " active" : ""}`;
+          const zl = zChecks[i]?.level;
+          const zWarn = zl === "bad" || zl === "near";
           return [
-            <div key={`z${i}`} className={`lt-cell lt-z${cls}`} style={{ gridRow: `${row} / span 2` }}>
-              <span className="arrow">{l.trend === "climb" ? "↗" : l.trend === "descent" ? "↘" : "→"}</span>
+            <div key={`z${i}`} className={`lt-cell lt-z${cls}${zWarn ? ` z-${zl}` : ""}`} style={{ gridRow: `${row} / span 2` }}>
+              <span className="arrow">{zWarn && <Icon name={zl === "bad" ? "triangle-alert" : "diamond-alert"} size={16} />}{l.trend === "climb" ? "↗" : l.trend === "descent" ? "↘" : "→"}</span>
               {l.z ? <b>{l.z}</b> : <i className="ls-na">—</i>}
               <input className="zmin" aria-label="Z min" placeholder="Z min" inputMode="decimal" value={form[`z${i}`] ?? ""} onChange={(e) => setField(`z${i}`, e.target.value)} />
             </div>,

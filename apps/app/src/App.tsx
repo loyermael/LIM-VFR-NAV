@@ -48,11 +48,11 @@ import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
 import { mapControls, sheetCoversControls, type MapControls } from "./mapLayout";
-import { bottomBar, lineFields, nextFlightLatch } from "./flightBar";
+import { arrivalMs, bottomBar, clockText, isBarSwipe, lineFields, nextFlightLatch, type BarSet } from "./flightBar";
 import { loadFlightProfile, saveFlightProfile, type FlightProfilePrefs } from "./prefs";
 import { positionAlong, projectOnRoute } from "./spacesProfile";
 import { windowOptionsFor } from "./flightProfileView";
-import { vpKey } from "./logModel";
+import { loadLogForm, parseZmin, vpKey } from "./logModel";
 
 import { deleteOverlay, loadOverlays, readOverlayFile, saveOverlay, type Overlay } from "./overlays";
 import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSource } from "./positionSource";
@@ -66,7 +66,7 @@ import { BriefingTab, MetarTab, SigmetTab, TafTab, type WxCommon } from "./WxTab
 import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet } from "./wxData";
 import { fetchWindsMany, loadWindCache, windKey } from "./windClient";
 import { DeviceBarometer, SimulatedBarometer, type PressureSource } from "./pressureSource";
-import { loadAltitude, loadGpsAltitudeRef, loadPerf, savePerf, loadUnitPrefs, loadVisibleGroups, saveVisibleGroups, saveAltitude, saveGpsAltitudeRef, saveUnitPrefs, loadFiguresColor, saveFiguresColor, loadTheme, saveTheme, type GpsAltitudeRef } from "./prefs";
+import { loadAltitude, loadBarSet, saveBarSet, loadGpsAltitudeRef, loadPerf, savePerf, loadUnitPrefs, loadVisibleGroups, saveVisibleGroups, saveAltitude, saveGpsAltitudeRef, saveUnitPrefs, loadFiguresColor, saveFiguresColor, loadTheme, saveTheme, type GpsAltitudeRef } from "./prefs";
 
 type Screen = "map" | "nav" | "aircraft" | "wx" | "docs" | "traces" | "data" | "settings" | "soon";
 
@@ -165,6 +165,10 @@ export function App() {
   const [accepted, setAccepted] = useState(false);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [screen, setScreen] = useState<Screen>("map");
+  const [barSet, setBarSet] = useState<BarSet>(loadBarSet);
+  /** Glissement en cours sur le bandeau ; `swiped` avale le clic qui suit, pour ne pas ouvrir les réglages d'une case. */
+  const barDrag = useRef<{ x: number; y: number } | null>(null);
+  const barSwiped = useRef(false);
   const [soonTitle, setSoonTitle] = useState<Key>("soon");
   const [tab, setTab] = useState(0);
   // Mode simulation : jamais mémorisé (comme l'avertissement), pour ne pas rester actif lors d'un vrai vol.
@@ -1250,6 +1254,21 @@ export function App() {
     { id: "brg", label: T("cell.brg"), value: direct ? formatAngle(prefs.bearing === "mag" ? direct.magneticBearing : direct.trueBearing) : "---", unit: unitLabel("bearing", prefs, lang) },
     { id: "dist", label: T("cell.dist"), value: direct ? formatQuantity("distance", prefs, direct.distance) : "---", sub: direct ? formatDuration(direct.timeToGo) : undefined, unit: unitLabel("distance", prefs) },
   ];
+  /** Second jeu : heures et altitude prévue. Le prochain point et l'altitude gardent leur place. */
+  const onRoute = !adhoc && activeRoute !== null && targetIndex !== null;
+  const plannedAlt = onRoute ? (activeRoute.points[targetIndex]?.altitude ?? null) : null;
+  const plannedMin = barSet === 1 && onRoute && targetIndex >= 1 ? parseZmin(loadLogForm(activeRoute.id)[`z${targetIndex - 1}`] ?? "") : null;
+  const ahead = onRoute ? activeRoute.points.slice(targetIndex) : [];
+  const aheadM = ahead.reduce((sum, pt, i) => (i === 0 ? 0 : sum + distance((ahead[i - 1] ?? pt).position, pt.position)), 0);
+  const arrival = direct && fix ? arrivalMs(now, direct.timeToGo, fix.groundSpeed, aheadM) : null;
+  const barCells: typeof cells = barSet === 0 ? cells : [
+    { id: null, label: T("cell.utc"), value: clockText(now, true) },
+    { id: null, label: T("cell.local"), value: clockText(now, false) },
+    ...cells.slice(2, 4),
+    { id: null, label: T("cell.planned"), value: plannedAlt === null ? "---" : formatQuantity("altitude", prefs, plannedAlt), unit: unitLabel("altitude", prefs), sub: plannedMin !== null && !Number.isNaN(plannedMin) ? `${T("cell.min")} ${plannedMin}` : undefined },
+    { id: null, label: T("cell.arrival"), value: arrival === null ? "---" : clockText(arrival, false), unit: T("cell.localUnit"), sub: onRoute ? ahead[ahead.length - 1]?.name : targetPoint?.name },
+  ];
+  const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); };
 
   const tabs = screen === "nav" ? NAV_TABS : screen === "aircraft" ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "traces" ? TRACES_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
@@ -1519,6 +1538,7 @@ export function App() {
             <button className="nightbtn" aria-label={T(theme === "day" ? "theme.toNight" : "theme.toDay")} title={T(theme === "day" ? "theme.toNight" : "theme.toDay")} onClick={toggleTheme}>
               <Icon name={theme === "day" ? "moon" : "sun"} size={24} />
             </button>
+            <button className="swapbtn has-icon" aria-label={`${T("bar.swap")} (${barSet + 1}/2)`} title={T("bar.swap")} onClick={swapBar}><Icon name="arrow-left-right" size={20} />{barSet + 1}/2</button>
             {landscape && <div className="mapctl mapctl-r">{drawTools}</div>}
             {ctl !== "none" && <div className="mapctl" style={sheetBox ? { bottom: sheetBox.height + 12 } : undefined}>
               {ctl !== "center" && <>
@@ -2095,9 +2115,19 @@ export function App() {
         </button>
       )}
       {bar === "none" && <div className="safebottom" />}
-      {bar === "grid" && <footer className={stale ? "datagrid stale" : "datagrid"}>
+      {bar === "grid" && <footer
+        className={stale ? "datagrid stale" : "datagrid"}
+        onPointerDown={(e) => { barSwiped.current = false; barDrag.current = { x: e.clientX, y: e.clientY }; }}
+        onPointerUp={(e) => {
+          const d = barDrag.current;
+          barDrag.current = null;
+          if (d && isBarSwipe(e.clientX - d.x, e.clientY - d.y)) { barSwiped.current = true; swapBar(); }
+        }}
+        onPointerCancel={() => { barDrag.current = null; }}
+        onClickCapture={(e) => { if (barSwiped.current) { barSwiped.current = false; e.stopPropagation(); } }}
+      >
         {stale && fix && <div className="staleage" role="status">{T("gps.age")} {Math.max(0, Math.round((now - fix.timeMs) / 1000))} s</div>}
-        {cells.map((c, i) => {
+        {barCells.map((c, i) => {
           const body = (
             <>
               <div className="label">

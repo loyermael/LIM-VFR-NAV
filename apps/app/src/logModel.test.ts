@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNIT_PREFS } from "@lim/core";
-import { baseFactor, hrDeviation, minutesText } from "./logModel";
+import { checkZmin, parseZmin, baseFactor, hrDeviation, minutesText } from "./logModel";
 import { buildLogPdf } from "./logPdf";
 
 describe("log : facteur de base et durées", () => {
@@ -83,5 +83,34 @@ describe("log : écart Hr − He", () => {
     expect(hrDeviation("15:10", "")).toBeNull();
     expect(hrDeviation("", "15:10")).toBeNull();
     expect(hrDeviation("15:10", "25:99")).toBeNull();
+  });
+});
+
+describe("altitude mini (Z min)", () => {
+  const leg = (z: string, trend: "climb" | "level" | "descent" | null = "level") => ({ z, trend });
+  it("lit les écritures courantes et refuse le reste", () => {
+    expect(parseZmin("")).toBeNull();
+    expect(parseZmin(" 2 400 ft")).toBe(2400);
+    expect(parseZmin("2,400")).toBe(2400);
+    expect(parseZmin("750,5 m")).toBe(750.5);
+    expect(parseZmin("FL045")).toBeNaN();
+  });
+  it("rouge dessous, orange à moins de 300 ft, rien à 300 ft ou sans saisie", () => {
+    expect(checkZmin(leg("2500"), "3100", false, "ft")).toEqual({ level: "bad", diff: -600 });
+    expect(checkZmin(leg("2500"), "2500", false, "ft")).toEqual({ level: "near", diff: 0 });
+    expect(checkZmin(leg("2500"), "2201", false, "ft")?.level).toBe("near");
+    expect(checkZmin(leg("2500"), "2200", false, "ft")).toBeNull();
+    expect(checkZmin(leg("2500"), "", false, "ft")).toBeNull();
+    expect(checkZmin(leg(""), "2000", false, "ft")).toBeNull();
+    expect(checkZmin(leg("2500"), "FL045", false, "ft")?.level).toBe("unreadable");
+  });
+  it("marge convertie en mètres", () => {
+    expect(checkZmin(leg("800"), "710", false, "m")?.level).toBe("near");
+    expect(checkZmin(leg("800"), "700", false, "m")).toBeNull();
+  });
+  it("descente : ignorée sur la dernière branche seulement", () => {
+    expect(checkZmin(leg("900", "descent"), "2200", true, "ft")).toBeNull();
+    expect(checkZmin(leg("900", "descent"), "2200", false, "ft")?.level).toBe("bad");
+    expect(checkZmin(leg("900", "level"), "2200", true, "ft")?.level).toBe("bad");
   });
 });
