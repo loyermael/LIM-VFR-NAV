@@ -6,7 +6,7 @@ Barre d'outils, en quatre groupes séparés :
 | Groupe | Boutons | Rôle |
 |---|---|---|
 | Carte | Centrer · Direct · Calques | agir sur la carte ; **Calques** = uniquement ce qui s'AFFICHE (fond, espaces/terrains et filtres, plafond, radar, relief grisé, VAC) |
-| Voler | Route · Avion · Météo · Vol | Route : Routes, Points et vents, Log, Profil (grisé) · Avion : Fiche, Centrage, Carburant · Météo : Briefing, METAR, TAF, SIGMET, Vents · Vol : **Mes vols** (carnet), Chronos derrière un bouton |
+| Voler | Route · Avion · Météo · Vol | Route : Routes, Points et vents, Log, Profil (grisé) · Avion : Fiche, Centrage, Carburant · Météo : Briefing, METAR, TAF, SIGMET, Vents · Vol : **Mes vols** (carnet) ; les chronos sont sur la carte |
 | Bibliothèque | Docs · Données | Docs : documents et VAC · Données : Pays (auto), Fonds de carte, Espaces et terrains, Fichiers perso |
 | Réglages | Réglages | Affichage, Unités, Connexions (trafic/simulateur), Sauvegarde |
 

@@ -36,7 +36,7 @@ import { blobUrl, isPdf, useDocs } from "./docStore";
 import { renderPdfRegion } from "./pdfRender";
 import { downloadVacPages, loadVacIndex, vacsFor } from "./vacAuto";
 import { imageCorners, pixelToLatLon } from "@lim/core";
-import { Logbook, ReplayBar, TimersTab, flightSubtitle, flightTitle, type ReplayState } from "./TracesScreens";
+import { Logbook, ReplayBar, flightSubtitle, flightTitle, type ReplayState } from "./TracesScreens";
 import { useRecorder, type FlightContext } from "./trackStore";
 import { flightOf } from "./logbook";
 import { STOPWATCH_ZERO, advanceReplay, alarm, cdDue, cdRemaining, hms, swElapsed, type Countdown, type Stopwatch } from "./timers";
@@ -60,6 +60,7 @@ import { decodeZmin, loadLogForm, migrateZmin, parseZmin, saveLogForm, vpKey, zm
 
 import { deleteOverlay, loadOverlays, readOverlayFile, saveOverlay, type Overlay } from "./overlays";
 import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSource } from "./positionSource";
+import { ChronoSheet } from "./ChronoSheet";
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
@@ -301,6 +302,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      setChronoOpen(false);
       setCellSheet(null);
       setDetails(null);
       setDirectOpen(false);
@@ -585,7 +587,9 @@ export function App() {
   const [adMenu, setAdMenu] = useState<{ airfield: Airfield; x: number; y: number } | null>(null);
   const [adInfo, setAdInfo] = useState<{ airfield: Airfield; view: FieldView } | null>(null);
   /** Un seul panneau à la fois sur la carte : à appeler avant d'en ouvrir un autre. */
+  const [chronoOpen, setChronoOpen] = useState(false);
   const closePanels = () => {
+    setChronoOpen(false);
     setDrawer(false);
     setDirectOpen(false);
     setCellSheet(null);
@@ -944,7 +948,7 @@ export function App() {
     return { aircraft, simulated, plan: { routeName: activeRoute.name, distanceM, seconds: log ? ((log.totals.timeWithWind ?? log.totals.timeNoWind) as number) : null, withWind: log !== null && log.totals.timeWithWind !== null && log.legs.every((l) => l.wind !== null), points } };
   };
   const recorder = useRecorder(fix, fv?.altitudeMsl ?? null, flightContext);
-  /** Page « Mes vols » : liste, chronos, ou identifiant du vol ouvert. */
+  /** Page « Mes vols » : liste ou identifiant du vol ouvert. */
   const [bookView, setBookView] = useState<string>("list");
   const bookFlight = screen === "traces" ? recorder.tracks.find((x) => x.id === bookView) ?? null : null;
   // Au moment où un décollage est détecté (et seulement alors), l'heure détectée remplace l'heure estimée de la route ; ensuite l'heure reste librement modifiable
@@ -1288,7 +1292,7 @@ export function App() {
     ro.observe(stage);
     ro.observe(sheet);
     return () => ro.disconnect();
-  }, [accepted, screen, wide, landscape, directOpen, cellSheet, details, selectedPoint, adInfo]);
+  }, [accepted, screen, wide, landscape, directOpen, cellSheet, details, selectedPoint, adInfo, chronoOpen]);
   /** Bannière GPS touchée : elle laisse la place à la pastille, jusqu'au prochain changement d'état du GPS. */
   const [gpsAck, setGpsAck] = useState<string | null>(null);
   useEffect(() => setGpsAck(null), [status]);
@@ -1428,11 +1432,16 @@ export function App() {
   const fold = phone || narrow;
   const folded = (b: { more?: boolean; label: Key }) => (phone ? !!b.more : narrow && (b.label === "tb.docs" || b.label === "tb.data" || b.label === "tb.settings"));
   const ctl: MapControls = landscape ? "all" : mapControls(sheetBox?.free ?? null);
+  /** Temps affiché sur le bouton quand un chrono tourne (le compte à rebours d'abord). */
+  const chronoText = cd.endsAt !== null ? hms(cdRemaining(cd, now)) : sw.startedAt !== null ? hms(swElapsed(sw, now)) : null;
   const drawTools = (
     <>
       <button aria-pressed={editMode} aria-label={T("tool.draw")} title={T("tool.draw")} onClick={() => setEditMode((v) => !v)}><Icon name="pencil" size={24} /></button>
       <button aria-pressed={flightProfile.on} aria-label={T("fp.show")} title={T("fp.show")} onClick={() => setFlightProfile({ on: !flightProfile.on })}><Icon name="chart-line" size={24} /></button>
     </>
+  );
+  const chronoBtn = (
+    <button className={chronoText ? "chronobtn on" : "chronobtn"} aria-pressed={chronoOpen} aria-label={chronoText ? `${T("fb.timers")} : ${chronoText}` : T("fb.timers")} title={T("fb.timers")} onClick={() => { const was = chronoOpen; closePanels(); setChronoOpen(!was); }}><Icon name="timer" size={24} />{chronoText && <span>{chronoText}</span>}</button>
   );
 
   return (
@@ -1644,6 +1653,7 @@ export function App() {
               </>}
               <button aria-pressed={follow} aria-label={T("tb.center")} title={T("tb.center")} onClick={() => setFollow(true)}><Icon name="locate-fixed" size={24} /></button>
               {ctl === "all" && !landscape && drawTools}
+              {ctl === "all" && chronoBtn}
               <button aria-pressed={orientation === "track"} aria-label={T(orientation === "north" ? "map.northUp" : "map.trackUp")} title={T(orientation === "north" ? "map.northUp" : "map.trackUp")} onClick={() => setOrientation(orientation === "north" ? "track" : "north")}><Icon name={orientation === "north" ? "north-up" : "track-up"} size={24} /></button>
             </div>}
           {stripVisible && route && (
@@ -1664,6 +1674,7 @@ export function App() {
           </>
         )}
 
+        {chronoOpen && mapActive && <ChronoSheet lang={lang} nowMs={now} sw={sw} onSw={setSw} cd={cd} onCd={setCd} onClose={() => setChronoOpen(false)} />}
         {details && mapActive && (
           <aside className="sheet" aria-label={T("details.title")}>
             <header>
@@ -1829,7 +1840,7 @@ export function App() {
               <Button icon="arrow-left" aria-label={T("back")} onClick={goBack} />
               <div className="sh-titles">
                 <h2>
-                  {screen === "soon" ? T(soonTitle) : bookFlight ? flightTitle(lang, flightOf(bookFlight), aptSet?.items ?? []) : screen === "traces" && bookView === "timers" ? T("fb.timers") : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
+                  {screen === "soon" ? T(soonTitle) : bookFlight ? flightTitle(lang, flightOf(bookFlight), aptSet?.items ?? []) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
                 </h2>
                 {screen === "wx" && tab < 2 && route && route.points.length > 0 && (() => {
                   const st = wxStart(route.departureMs, now);
@@ -1841,11 +1852,6 @@ export function App() {
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
                 )}
               </div>
-              {screen === "traces" && bookView === "list" && (
-                <Button icon="timer" className="sh-end" onClick={() => { setBookView("timers"); screenRef.current?.scrollTo(0, 0); }}>
-                  {cd.endsAt !== null ? hms(cdRemaining(cd, now)) : sw.startedAt !== null ? hms(swElapsed(sw, now)) : T("fb.timers")}
-                </Button>
-              )}
               {routeDetail && (isPreview || route.id !== activeRouteId
                 ? <span className="pvbadge">{T("route.preview")}</span>
                 : <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>)}
@@ -2187,15 +2193,6 @@ export function App() {
               />
             ) : screen === "docs" ? (
               <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} />
-            ) : screen === "traces" && bookView === "timers" ? (
-              <TimersTab
-                lang={lang}
-                nowMs={now}
-                sw={sw}
-                onSw={setSw}
-                cd={cd}
-                onCd={setCd}
-              />
             ) : screen === "traces" ? (
               <Logbook
                 lang={lang}

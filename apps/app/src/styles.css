@@ -1578,7 +1578,6 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .ntfold-in { display: grid; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); } .ntfold-in p { margin: 0; }
 
 /* Carnet de vol (page « Mes vols ») : durées en heures et minutes, puis en centièmes */
-.screen-head > .sh-end { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 .fb { gap: var(--sp-4); align-content: start; }
 .fb p { margin: 0; }
 .fb h3 { margin: var(--sp-2) 0 0; }
@@ -1625,6 +1624,21 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .fb-field { display: grid; gap: var(--sp-1); }
 .fb-field select, .fb-field textarea { box-sizing: border-box; width: 100%; min-height: 56px; padding: var(--sp-2) var(--sp-3); border: var(--rule-line); border-radius: 2px; background: var(--field); color: var(--ink); font-family: var(--font-text); font-size: 18px; }
 .fb-sects .sect { margin: 0 0 var(--sp-2); }
-.fb-timer { display: grid; gap: var(--sp-3); padding: var(--sp-3); border: var(--rule-line); background: var(--field); }
-.navscreen .fb-timer h3 { margin: 0; padding: 0; border: 0; }
-.fb-timer .bigtime { padding: 0; line-height: 1.1; }
+
+/* Chronos sur la carte : le bouton s'élargit et montre le temps quand un chrono tourne */
+.mapctl { align-items: flex-start; }
+.mapctl .chronobtn.on { display: inline-flex; align-items: center; gap: var(--sp-2); width: auto; padding: 0 var(--sp-3); font-family: var(--font-mono); font-stretch: normal; font-size: 18px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chrono { display: grid; gap: var(--sp-3); align-content: start; }
+.chrono h3 { margin: 0; }
+.chrono-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-4); align-items: start; }
+.chrono-two section { display: grid; gap: var(--sp-3); min-width: 0; }
+.chrono-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.chrono-line .bigtime { flex: 1; padding: 0; line-height: 1.1; }
+.chrono-min { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.chrono-min > button { padding: 0 2px; }
+/* Profil affiché : il touche la colonne, le bouton reste carré et le temps passe sous l'icône. */
+.stage:has(.fprofile) .mapctl .chronobtn.on { flex-direction: column; justify-content: center; gap: 0; width: var(--h-control); padding: 0; font-size: 14px; line-height: 1.1; }
+@media (max-width: 600px) and (max-height: 790px) { .stage:has(.fprofile) .mapctl .chronobtn.on { width: var(--h-prep); font-size: 12px; } }
+@media (max-height: 500px) { .stage:has(.fprofile) .mapctl .chronobtn.on { width: var(--h-prep); font-size: 12px; } }
+/* Petit téléphone, ou téléphone couché : boutons resserrés pour rester sous le nom de la route. */
+@media (max-width: 600px) and (max-height: 700px), (orientation: landscape) and (min-width: 601px) and (max-width: 1000px) and (max-height: 500px) { .mapctl:not(.mapctl-r) { gap: var(--sp-1); } }

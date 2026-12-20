@@ -6,11 +6,10 @@ import { useMemo, useState } from "react";
 import {
   exportTrackGPX, exportTrackIGC, exportTrackKML, formatQuantity, fromSI, pointAt, trackStats, unitLabel, type Airfield, type TrackPoint, type UnitPrefs,
 } from "@lim/core";
-import { UnitField } from "./ui/UnitField";
 import { Section } from "./Section";
 import { t, type Key, type Lang } from "./i18n";
 import { downloadFile, safeName } from "./download";
-import { cdCancel, cdRemaining, cdStart, hms, swElapsed, swStart, swStop, STOPWATCH_ZERO, type Countdown, type Stopwatch } from "./timers";
+import { hms } from "./timers";
 import { fieldAt, flightOf, hoursMinutes, hundredths, isCustomName, minuteOf, planMatches, readableName, totals, utcHm, type Flight } from "./logbook";
 import type { FlightAircraft, FlightPlanSnapshot, TrackRecord } from "./trackStore";
 
@@ -21,57 +20,6 @@ export interface ReplayState {
   readonly speed: number;
 }
 export const REPLAY_SPEEDS = [1, 2, 4, 8, 16, 32] as const;
-
-interface TimersProps {
-  lang: Lang;
-  nowMs: number;
-  sw: Stopwatch;
-  onSw: (s: Stopwatch) => void;
-  cd: Countdown;
-  onCd: (c: Countdown) => void;
-}
-
-/** Page « Chronos » : compte à rebours avec alarme, et chronomètre. */
-export function TimersTab(p: TimersProps) {
-  const T = (k: Key) => t(p.lang, k);
-  const [minutes, setMinutes] = useState<number | null>(p.cd.durationMs > 0 ? p.cd.durationMs / 60000 : null);
-  const running = p.cd.endsAt !== null;
-  return (
-    <div className="navscreen fb">
-      <div className="fb-two">
-        <section className="fb-timer">
-          <h3>{T("tm.countdown")}</h3>
-          <div className="bigtime" role="timer">{hms(cdRemaining(p.cd, p.nowMs))}</div>
-          {!running && (
-            <>
-              <div className="choices" role="group" aria-label={T("tm.minutes")}>
-                {[5, 10, 15, 30].map((n) => (
-                  <button key={n} aria-pressed={minutes === n} onClick={() => { setMinutes(n); p.onCd({ ...p.cd, durationMs: n * 60000 }); }}>{n} min</button>
-                ))}
-              </div>
-              <UnitField label={T("tm.minutes")} unit="min" decimals={0} value={minutes} onCommit={(v) => { setMinutes(v); p.onCd({ ...p.cd, durationMs: v !== null && v > 0 ? Math.round(v * 60000) : 0 }); }} />
-            </>
-          )}
-          {running
-            ? <Button icon="square" onClick={() => p.onCd(cdCancel(p.cd))}>{T("tm.cancel")}</Button>
-            : <Button role="primary" icon="play" disabled={p.cd.durationMs <= 0} onClick={() => p.onCd(cdStart(p.cd, p.nowMs))}>{T("tm.start")}</Button>}
-          {!running && p.cd.durationMs <= 0 && <span className="muted">{T("tm.pick")}</span>}
-        </section>
-        <section className="fb-timer">
-          <h3>{T("tm.stopwatch")}</h3>
-          <div className="bigtime">{hms(swElapsed(p.sw, p.nowMs))}</div>
-          <div className="choices">
-            {p.sw.startedAt === null
-              ? <Button icon="play" onClick={() => p.onSw(swStart(p.sw, p.nowMs))}>{T("tm.start")}</Button>
-              : <Button icon="square" onClick={() => p.onSw(swStop(p.sw, p.nowMs))}>{T("tm.stop")}</Button>}
-            <button onClick={() => p.onSw(STOPWATCH_ZERO)}>{T("tm.reset")}</button>
-          </div>
-        </section>
-      </div>
-      <InfoTip label={T("tm.alarmShort")} more={T("ui.more")}>{T("tm.alarmNote")}</InfoTip>
-    </div>
-  );
-}
 
 function Profile(p: { points: readonly TrackPoint[]; pick: (pt: TrackPoint) => number | null; unit: string; conv: (v: number) => number; cursorT: number | null; label: string }) {
   const W = 360, H = 90, L = 40, B = 14, T0 = 6, R = 6;
