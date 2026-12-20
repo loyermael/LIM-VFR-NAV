@@ -9,6 +9,7 @@ import type { Overlay } from "./overlays";
 import type { RouteRecord } from "./routeEdit";
 import { DAY_RASTER, nightPixels, nightRaster, nightValue } from "./mapNight";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { airfieldAt, menuDrifted } from "./tapHit";
 
 export type Theme = "day" | "night";
 export type Orientation = "north" | "track";
@@ -433,6 +434,9 @@ export function MapView(props: MapViewProps) {
   const bubbleMarkers = useRef<maplibregl.Marker[]>([]);
   const wpMarkers = useRef<maplibregl.Marker[]>([]);
   const loaded = useRef(false);
+  /** Terrain dont le menu est ouvert, et sa place à l'écran à l'ouverture. */
+  const menuAnchor = useRef<{ x: number; y: number; lonLat: [number, number] } | null>(null);
+  const tapAirfieldRef = useRef<((p: { x: number; y: number }) => boolean) | null>(null);
   const latest = useRef(props);
   latest.current = props;
   const addedOverlays = useRef<Map<string, string>>(new Map()); // id -> nom
@@ -497,8 +501,22 @@ export function MapView(props: MapViewProps) {
     m.getCanvas().addEventListener("mouseleave", () => latest.current.onHover?.(null));
 
     m.on("movestart", (e) => {
-      if ((e as { originalEvent?: unknown }).originalEvent) { latest.current.onUserMove(); latest.current.onAirfieldTap(null); }
+      if ((e as { originalEvent?: unknown }).originalEvent) latest.current.onUserMove();
     });
+    // Le menu d'un terrain ne se ferme que si la carte s'est vraiment déplacée sous lui.
+    m.on("move", () => {
+      const a = menuAnchor.current;
+      if (a && menuDrifted(a, m.project(a.lonLat))) { menuAnchor.current = null; latest.current.onAirfieldTap(null); }
+    });
+    const tapAirfield = (p: { x: number; y: number }): boolean => {
+      const { airfieldData, showAirfields } = latest.current;
+      const hit = showAirfields && airfieldData ? airfieldAt(p, airfieldData.features, (c) => m.project(c), m.getZoom()) : null;
+      menuAnchor.current = hit;
+      if (!hit) return false;
+      latest.current.onAirfieldTap({ id: hit.id, x: hit.x, y: hit.y });
+      return true;
+    };
+    tapAirfieldRef.current = tapAirfield;
 
     // Double-tap = deux appuis rapprochés dans le temps et l'espace (souris et tactile).
     m.on("click", (e) => {
@@ -510,16 +528,9 @@ export function MapView(props: MapViewProps) {
       const prev = lastTap.current;
       const { x, y } = e.point;
       // Appui simple sur un terrain : menu autour du terrain (Direct, Infos, VAC, Route).
-      if (m.getLayer("apt-circle")) {
-        const hit = m.queryRenderedFeatures([[x - 16, y - 16], [x + 16, y + 16]] as [maplibregl.PointLike, maplibregl.PointLike], { layers: ["apt-circle", "apt-minor"].filter((l) => m.getLayer(l)) })[0];
-        const id = hit ? String((hit.properties as { id?: unknown } | null)?.id ?? "") : "";
-        if (hit && id) {
-          lastTap.current = null;
-          const g = hit.geometry as { type: string; coordinates: [number, number] };
-          const sp = g.type === "Point" ? m.project(g.coordinates) : e.point;
-          latest.current.onAirfieldTap({ id, x: sp.x, y: sp.y });
-          return;
-        }
+      if (tapAirfield({ x, y })) {
+        lastTap.current = null;
+        return;
       }
       latest.current.onAirfieldTap(null);
       if (prev && now - prev.t < DOUBLE_TAP_MS && Math.hypot(x - prev.x, y - prev.y) < DOUBLE_TAP_PX) {
@@ -695,11 +706,7 @@ export function MapView(props: MapViewProps) {
         ev.stopPropagation(); // sinon la carte comprend un appui « ajouter un point »
         // Hors tracé, un point posé sur un terrain se comporte comme le terrain : on ouvre son menu (Direct, Infos, VAC, Route).
         if (!latest.current.editMode) {
-          const sp = m.project([p.position.lon, p.position.lat]);
-          const layers = ["apt-circle", "apt-minor"].filter((l) => m.getLayer(l));
-          const hit = layers.length > 0 ? m.queryRenderedFeatures([[sp.x - 16, sp.y - 16], [sp.x + 16, sp.y + 16]] as [maplibregl.PointLike, maplibregl.PointLike], { layers })[0] : undefined;
-          const id = hit ? String((hit.properties as { id?: unknown } | null)?.id ?? "") : "";
-          if (hit && id) { latest.current.onAirfieldTap({ id, x: sp.x, y: sp.y }); return; }
+          if (tapAirfieldRef.current?.(m.project([p.position.lon, p.position.lat]))) return;
         }
         latest.current.onPointTap(i);
       });

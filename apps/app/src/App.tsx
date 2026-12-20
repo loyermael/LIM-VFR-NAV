@@ -1377,6 +1377,15 @@ export function App() {
   const rank: Record<Sev, number> = { alert: 0, caution: 1, info: 2 };
   const ordered = candidates.map((c, i) => ({ c, i })).sort((x, y) => rank[x.c.sev] - rank[y.c.sev] || x.i - y.i).map((x) => x.c);
   const banner = ordered[0] ? { ...ordered[0], alert: ordered[0].sev === "alert", more: ordered.length - 1 } : null;
+  /** Alerte GPS : sur la ligne du nom de la route, sauf sur téléphone où elle passe dessous. */
+  const gpsBanner = banner?.gps ? (
+      <div className={`banner gpsmsg ${banner.sev}`} role={banner.alert ? "alert" : "status"} onClick={() => setGpsAck(status)}>
+        <Icon name={banner.sev === "alert" ? "triangle-alert" : banner.sev === "caution" ? "diamond-alert" : "info"} size={20} />
+        <span>{banner.text}</span>
+        {banner.more > 0 && <span className="banner-more">+{banner.more}</span>}
+        <button className="banner-x" aria-label={T("close")} title={T("close")}><Icon name="x" size={20} /></button>
+      </div>
+  ) : null;
 
   const fold = phone || narrow;
   const folded = (b: { more?: boolean; label: Key }) => (phone ? !!b.more : narrow && (b.label === "tb.docs" || b.label === "tb.data" || b.label === "tb.settings"));
@@ -1486,6 +1495,7 @@ export function App() {
             )}
           </div>
             )}
+            {!phone && gpsBanner}
           </div>
         )}
 
@@ -1576,14 +1586,7 @@ export function App() {
             {banner.more > 0 && <span className="banner-more">+{banner.more}</span>}
           </div>
         )}
-        {banner?.gps && (
-          <div className={`banner gpsmsg ${banner.sev}`} role={banner.alert ? "alert" : "status"} onClick={() => setGpsAck(status)}>
-            <Icon name={banner.sev === "alert" ? "triangle-alert" : banner.sev === "caution" ? "diamond-alert" : "info"} size={20} />
-            <span>{banner.text}</span>
-            {banner.more > 0 && <span className="banner-more">+{banner.more}</span>}
-            <button className="banner-x" aria-label={T("close")} title={T("close")}><Icon name="x" size={20} /></button>
-          </div>
-        )}
+        {phone && gpsBanner}
 
         {mapActive && (
           <>
