@@ -36,9 +36,10 @@ import { blobUrl, isPdf, useDocs } from "./docStore";
 import { renderPdfRegion } from "./pdfRender";
 import { downloadVacPages, loadVacIndex, vacsFor } from "./vacAuto";
 import { imageCorners, pixelToLatLon } from "@lim/core";
-import { ReplayBar, TimersTab, TracesTab, type ReplayState } from "./TracesScreens";
-import { useRecorder } from "./trackStore";
-import { STOPWATCH_ZERO, advanceReplay, alarm, cdDue, type Countdown, type Stopwatch } from "./timers";
+import { Logbook, ReplayBar, TimersTab, flightSubtitle, flightTitle, type ReplayState } from "./TracesScreens";
+import { useRecorder, type FlightContext } from "./trackStore";
+import { flightOf } from "./logbook";
+import { STOPWATCH_ZERO, advanceReplay, alarm, cdDue, cdRemaining, hms, swElapsed, type Countdown, type Stopwatch } from "./timers";
 import { pointAt, type TrackPoint } from "@lim/core";
 import { AircraftTab, BalanceTab, FuelTab } from "./AircraftScreens";
 import { useAircraft } from "./aircraftStore";
@@ -80,16 +81,15 @@ type Screen = "map" | "nav" | "aircraft" | "wx" | "docs" | "traces" | "data" | "
 const NAV_TABS: Key[] = ["nav.tabRoutes", "nav.log", "nav.fuel", "nav.spaces", "wx.notam"];
 const AIRCRAFT_TABS: Key[] = ["ac.tabSheet", "nav.wb"];
 const SETTINGS_TABS: Key[] = ["set.tabDisplay", "set.tabUnits", "set.tabLinks", "set.tabBackup"];
-const SCREEN_TITLE: Record<string, Key> = { nav: "tb.route", aircraft: "tb.aircraft", wx: "tb.weather", traces: "tb.timer", data: "tb.data", docs: "tb.docs", settings: "set.title" };
+const SCREEN_TITLE: Record<string, Key> = { nav: "tb.route", aircraft: "tb.aircraft", wx: "tb.weather", traces: "fb.title", data: "tb.data", docs: "tb.docs", settings: "set.title" };
 const WX_TABS: Key[] = ["wx.route", "wx.winds", "wx.stations"];
-const TRACES_TABS: Key[] = ["tm.tabTimers", "tm.tabTraces"];
 const DOCS_TABS: Key[] = ["docs.documents"];
 /** Icône de chaque onglet (icône au-dessus du texte). Une icône = un sens : « route » = la route, etc. */
 const TAB_ICON: Partial<Record<Key, IconName>> = {
   "nav.tabRoutes": "route", "nav.log": "clipboard-list", "nav.spaces": "layers", "wx.notam": "scroll-text",
   "ac.tabSheet": "id-card", "nav.wb": "scale", "nav.fuel": "fuel",
   "wx.route": "route", "wx.winds": "wind", "wx.stations": "search",
-  "tm.tabTimers": "timer", "tm.tabTraces": "history", "docs.documents": "file-text",
+  "docs.documents": "file-text",
   "set.tabDisplay": "sun-moon", "set.tabUnits": "ruler", "set.tabLinks": "radio", "set.tabBackup": "file-down",
 };
 
@@ -929,7 +929,24 @@ export function App() {
     seenDocs.current = now2;
     if (fresh && follow) setDocFocus((f) => ({ nonce: (f?.nonce ?? 0) + 1, corners: fresh.corners }));
   }, [docCharts, follow]);
-  const recorder = useRecorder(fix, fv?.altitudeMsl ?? null);
+  /** Lu par l'enregistreur au décollage : avion choisi, et route active avec son temps prévu (celui du log). */
+  const flightContext = (): FlightContext => {
+    const a = ac.active;
+    const aircraft = a ? { id: a.id, name: a.name, registration: a.registration } : null;
+    const simulated = extOwn ? link.decoder.ownFromSim : sim !== null;
+    if (!activeRoute || activeRoute.points.length < 2) return { aircraft, plan: null, simulated };
+    let vp = NaN;
+    try { vp = Number(localStorage.getItem(vpKey(activeRoute.id))); } catch { /* stockage bloqué */ }
+    const tas = vp > 0 ? vp : (a?.tasMps ?? perf.tasMps);
+    const log = tas !== null ? computeNavLog(activeRoute, { tas: tas as never, fuelFlow: litersPerHour(0) }, toWindPlan(activeRoute), new Date(), null) : null;
+    const points = activeRoute.points.map((x) => ({ name: x.name, lat: x.position.lat, lon: x.position.lon }));
+    const distanceM = log ? (log.totals.distance as number) : activeRoute.points.slice(1).reduce((s, x, i) => s + (distance((activeRoute.points[i] as typeof x).position, x.position) as number), 0);
+    return { aircraft, simulated, plan: { routeName: activeRoute.name, distanceM, seconds: log ? ((log.totals.timeWithWind ?? log.totals.timeNoWind) as number) : null, withWind: log !== null && log.totals.timeWithWind !== null && log.legs.every((l) => l.wind !== null), points } };
+  };
+  const recorder = useRecorder(fix, fv?.altitudeMsl ?? null, flightContext);
+  /** Page « Mes vols » : liste, chronos, ou identifiant du vol ouvert. */
+  const [bookView, setBookView] = useState<string>("list");
+  const bookFlight = screen === "traces" ? recorder.tracks.find((x) => x.id === bookView) ?? null : null;
   // Au moment où un décollage est détecté (et seulement alors), l'heure détectée remplace l'heure estimée de la route ; ensuite l'heure reste librement modifiable
   // (préparation d'un autre vol), et changer de route ne la réécrit pas.
   useEffect(() => {
@@ -1155,6 +1172,7 @@ export function App() {
     closePanels();
     if (s === "nav") setRouteView("list");
     if (s === "aircraft") setAcView("list");
+    if (s === "traces") setBookView("list");
   };
   /** Altitudes manquantes : ouvre la liste des points et pose le curseur dans la première case vide. */
   const fillAltitudes = () => {
@@ -1167,6 +1185,7 @@ export function App() {
   const goBack = () => {
     if (screen === "nav" && tab === 0 && routeView === "detail") setRouteView("list");
     else if (aircraftDetail) { setTab(0); setAcView("list"); }
+    else if (screen === "traces" && bookView !== "list") { setBookView("list"); screenRef.current?.scrollTo(0, 0); }
     else open("map");
   };
   const soon = (title: Key) => {
@@ -1341,7 +1360,7 @@ export function App() {
   ];
   const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); };
 
-  const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "traces" ? TRACES_TABS : screen === "settings" ? SETTINGS_TABS : null;
+  const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
   const split = wide && screen === "nav";
   const mapActive = screen === "map" || split;
@@ -1810,17 +1829,23 @@ export function App() {
               <Button icon="arrow-left" aria-label={T("back")} onClick={goBack} />
               <div className="sh-titles">
                 <h2>
-                  {screen === "soon" ? T(soonTitle) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
+                  {screen === "soon" ? T(soonTitle) : bookFlight ? flightTitle(lang, flightOf(bookFlight), aptSet?.items ?? []) : screen === "traces" && bookView === "timers" ? T("fb.timers") : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
                 </h2>
                 {screen === "wx" && tab < 2 && route && route.points.length > 0 && (() => {
                   const st = wxStart(route.departureMs, now);
                   return <div className="sh-sub">{route.name} · {st.kind === "planned" ? `${T("wxr2.departure")} ${localTime(st.startMs, now, lang)}` : T("wxr2.departureNow")}</div>;
                 })()}
+                {bookFlight && <div className="sh-sub">{flightSubtitle(lang, flightOf(bookFlight))}</div>}
                 {aircraftDetail && tab === 0 && ac.active?.registration && <div className="sh-sub">{ac.active.name}</div>}
                 {((aircraftDetail && tab === 1) || (screen === "nav" && (tab === 2 || tab === 3))) && route && (
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
                 )}
               </div>
+              {screen === "traces" && bookView === "list" && (
+                <Button icon="timer" className="sh-end" onClick={() => { setBookView("timers"); screenRef.current?.scrollTo(0, 0); }}>
+                  {cd.endsAt !== null ? hms(cdRemaining(cd, now)) : sw.startedAt !== null ? hms(swElapsed(sw, now)) : T("fb.timers")}
+                </Button>
+              )}
               {routeDetail && (isPreview || route.id !== activeRouteId
                 ? <span className="pvbadge">{T("route.preview")}</span>
                 : <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>)}
@@ -2162,33 +2187,34 @@ export function App() {
               />
             ) : screen === "docs" ? (
               <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} />
-            ) : screen === "traces" && tab === 0 ? (
+            ) : screen === "traces" && bookView === "timers" ? (
               <TimersTab
                 lang={lang}
                 nowMs={now}
-                recording={recorder.recording}
-                pointCount={recorder.count}
-                takeoffMs={recorder.takeoffMs}
-                onStartRec={recorder.start}
-                onStopRec={recorder.stop}
                 sw={sw}
                 onSw={setSw}
                 cd={cd}
                 onCd={setCd}
               />
-            ) : screen === "traces" && tab === 1 ? (
-              <TracesTab
+            ) : screen === "traces" ? (
+              <Logbook
                 lang={lang}
+                nowMs={now}
+                recording={recorder.recording}
+                airfields={aptSet?.items ?? []}
+                aircraft={ac.list}
+                selected={bookFlight?.id ?? null}
+                onSelect={(id) => { setBookView(id ?? "list"); screenRef.current?.scrollTo(0, 0); }}
+                onStartRec={recorder.start}
+                onStopRec={recorder.stop}
                 prefs={prefs}
                 tracks={recorder.tracks}
                 activeId={recorder.activeId}
                 replay={replay}
-                registration={ac.active?.registration ?? ""}
-                aircraftName={ac.active?.name ?? ""}
                 onReplay={setReplay}
                 onShowOnMap={() => { open("map"); setFollow(false); }}
                 onRemove={recorder.remove}
-                onRename={recorder.rename}
+                onUpdate={recorder.update}
               />
             ) : (
               <p className="muted">{T("soon")}</p>

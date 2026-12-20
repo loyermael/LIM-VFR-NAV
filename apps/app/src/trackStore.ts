@@ -2,6 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlightRecorder, GPS_MAX_USABLE_ACCURACY_M, canResume, type GpsFix, type TrackPoint } from "@lim/core";
 import { tx } from "./db";
 
+/** Avion du vol, recopié au départ : il reste juste même si la fiche est changée ou supprimée ensuite. */
+export interface FlightAircraft { readonly id: string; readonly name: string; readonly registration: string }
+/** Ce qui était prévu au décollage, recopié de la route active. */
+export interface FlightPlanSnapshot {
+  readonly routeName: string;
+  readonly distanceM: number;
+  /** Temps prévu (s), ou null si la vitesse de l'avion était inconnue. */
+  readonly seconds: number | null;
+  /** Faux = temps calculé sans vent. */
+  readonly withWind: boolean;
+  readonly points: readonly { readonly name: string; readonly lat: number; readonly lon: number }[];
+}
+/** Contexte du vol, lu au départ (et plus tard seulement pour ce qui manquait encore). */
+export interface FlightContext { readonly aircraft: FlightAircraft | null; readonly plan: FlightPlanSnapshot | null; readonly simulated: boolean }
+
 /** Une trace enregistrée sur l'appareil (IndexedDB, hors-ligne). */
 export interface TrackRecord {
   readonly id: string;
@@ -17,6 +32,12 @@ export interface TrackRecord {
   readonly resumes?: number;
   readonly gapSeconds?: number;
   readonly points: readonly TrackPoint[];
+  /** Absents sur les vols d'avant le carnet. */
+  readonly aircraft?: FlightAircraft | null;
+  readonly plan?: FlightPlanSnapshot | null;
+  readonly note?: string;
+  /** Position venue d'un simulateur : gardé, mais jamais compté dans les heures. */
+  readonly simulated?: boolean;
 }
 
 export const loadTracks = (): Promise<TrackRecord[]> => tx("tracks", "readonly", (s) => s.getAll() as IDBRequest<TrackRecord[]>);
@@ -70,9 +91,11 @@ const SAVE_EVERY_MS = 15_000;
  * Enregistrement automatique des traces : détecte décollage et atterrissage, écrit la trace sur l'appareil toutes les
  * 15 s (boîte noire : après une coupure, la trace est récupérée jusqu'à 15 s près), démarrage et arrêt manuels possibles.
  */
-export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null) {
+export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null, context: () => FlightContext) {
+  const ctx = useRef(context);
+  ctx.current = context;
   const rec = useRef(new FlightRecorder());
-  const current = useRef<{ id: string; startMs: number; name: string } | null>(null);
+  const current = useRef<{ id: string; startMs: number; name: string; aircraft: FlightAircraft | null; plan: FlightPlanSnapshot | null; simulated: boolean; note?: string | undefined } | null>(null);
   const dirty = useRef(false);
   const resumeInfo = useRef<{ resumes: number; gapSeconds: number } | null>(null);
   const tracksRef = useRef<TrackRecord[]>([]);
@@ -86,9 +109,11 @@ export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null) {
     const c = current.current;
     if (!c) return null;
     const pts = rec.current.points;
+    if (!c.aircraft || !c.plan) { const x = ctx.current(); c.aircraft ??= x.aircraft; c.plan ??= x.plan; }
     return {
       id: c.id, name: c.name, startMs: c.startMs, endMs: open ? null : ((pts[pts.length - 1] as TrackPoint | undefined)?.t ?? c.startMs),
       takeoffMs: rec.current.takeoffMs, landingMs: rec.current.landingMs, interrupted: false, points: pts,
+      aircraft: c.aircraft, plan: c.plan, ...(c.simulated ? { simulated: true } : {}), ...(c.note ? { note: c.note } : {}),
       ...(resumeInfo.current ?? {}),
     };
   };
@@ -113,7 +138,7 @@ export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null) {
 
   const begin = () => {
     const startMs = Date.now();
-    current.current = { id: crypto.randomUUID(), startMs, name: defaultName(startMs) };
+    current.current = { id: crypto.randomUUID(), startMs, name: defaultName(startMs), ...ctx.current() };
   };
 
   useEffect(() => {
@@ -126,7 +151,7 @@ export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null) {
       const prev = findResumable(tracksRef.current, rec.current.points[0] as TrackPoint);
       if (prev) {
         const m = mergeResumed(prev, rec.current.points, rec.current.takeoffMs);
-        current.current = { id: prev.id, startMs: prev.startMs, name: prev.name };
+        current.current = { id: prev.id, startMs: prev.startMs, name: prev.name, aircraft: prev.aircraft ?? null, plan: prev.plan ?? null, simulated: prev.simulated ?? false, note: prev.note };
         rec.current.points = m.points;
         rec.current.takeoffMs = m.takeoffMs;
         resumeInfo.current = { resumes: m.resumes, gapSeconds: m.gapSeconds };
@@ -173,10 +198,10 @@ export function useRecorder(fix: GpsFix | null, altitudeMsl: number | null) {
     void deleteTrack(id).catch(() => undefined);
     setTracks((prev) => prev.filter((t) => t.id !== id));
   }, []);
-  const rename = useCallback((id: string, name: string) => {
-    setTracks((prev) => prev.map((t) => (t.id === id ? (() => { const n = { ...t, name }; void saveTrack(n).catch(() => undefined); return n; })() : t)));
+  const update = useCallback((id: string, patch: Partial<Pick<TrackRecord, "name" | "note" | "aircraft">>) => {
+    setTracks((prev) => prev.map((t) => (t.id === id ? (() => { const n = { ...t, ...patch }; void saveTrack(n).catch(() => undefined); return n; })() : t)));
   }, []);
 
   const activeId = current.current?.id ?? null;
-  return { tracks, recording, count, activeId, takeoffMs: rec.current.takeoffMs, start, stop, remove, rename };
+  return { tracks, recording, count, activeId, takeoffMs: rec.current.takeoffMs, start, stop, remove, update };
 }

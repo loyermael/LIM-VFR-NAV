@@ -10,6 +10,8 @@ export class LinkDecoder {
   readonly table = new TrafficTable();
   lastMsgMs: number | null = null;
   messages = 0;
+  /** La dernière position de l'avion vient d'un simulateur (X-Plane) : le vol ne compte pas dans le carnet. */
+  ownFromSim = false;
   /** Nombre d'aéronefs FLARM reçus selon le boîtier (PFLAU), ou null. */
   flarmRx: number | null = null;
   private readonly deframer = new Gdl90Deframer();
@@ -42,6 +44,7 @@ export class LinkDecoder {
       else if (m.type === "ownship") {
         const r = m.report;
         this.ownPos = { lat: r.lat, lon: r.lon } as LatLon;
+        this.ownFromSim = false;
         this.table.setOwnship({ lat: r.lat, lon: r.lon, pressureAltM: r.pressureAltitudeM });
         // L'altitude pression n'est pas une altitude AMSL : on ne fournit une altitude que si l'altitude géométrique (ellipsoïde) a été reçue.
         this.onFix({
@@ -57,7 +60,8 @@ export class LinkDecoder {
     if (!g) return;
     this.ownPos = { lat: g.lat, lon: g.lon } as LatLon;
     this.table.setOwnship({ lat: g.lat, lon: g.lon, pressureAltM: null });
-    this.onFix({
+    this.ownFromSim = true;
+      this.onFix({
       timeMs: nowMs, position: this.ownPos, altitude: meters(g.altitudeMslM), altitudeReference: "msl",
       groundSpeed: metersPerSecond(g.groundSpeedMps), track: trueDeg(g.trackTrue), accuracy: null,
     });
