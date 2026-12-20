@@ -1,0 +1,112 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L!M Nav — maquette page Météo</title>
+<link rel="stylesheet" href="src/styles.css">
+<style>
+html:has(body.index){height:auto}body.index{height:auto;background:var(--paper-2);padding:24px;user-select:text}
+.index h1,.index h2{font-family:var(--font-display);font-stretch:68%;margin:0}
+.index h1{font-size:32px}.index h2{font-size:24px;border-top:var(--rule-heavy);padding-top:12px;margin-top:40px}
+.index p,.index li{max-width:70ch;margin:8px 0}
+.pair{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+figure{margin:0;max-width:100%}figcaption{font-weight:600;margin-bottom:8px}
+.frame{overflow:hidden;border:2px solid var(--ink);box-sizing:content-box;max-width:100%}
+.frame iframe{border:0;display:block;transform-origin:0 0}
+.sim{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.m{display:grid;gap:16px;align-content:start}
+.m p{margin:0}
+.fresh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fresh span{font-size:16px}.fresh .old{color:var(--caution-ink);font-weight:600}
+.sg{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid var(--signal);min-height:56px}
+.sg .icon:first-child{color:var(--signal);flex:none}.sg span{flex:1;display:grid;font-weight:400;font-size:16px;font-family:var(--font-text);font-stretch:normal}.sg b{font-size:18px}
+/* Le fil du vol : un terrain par carte, dans l'ordre de passage */
+.stn{background:var(--field);border:var(--rule-line);border-left:10px solid var(--hair)}
+.stn.ok{border-left-color:var(--zone-good)}.stn.mid{border-left-color:var(--caution-ink)}.stn.bad{border-left-color:var(--signal)}.stn.na{border-left-style:dashed}
+.stn>button{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:12px;min-height:56px;font-family:var(--font-text);font-stretch:normal;font-weight:400;font-size:16px;color:var(--ink)}
+.stn .h{font-family:var(--font-mono);font-size:22px;font-weight:600}
+.stn .n{min-width:0;overflow-wrap:anywhere}.stn .n b{font-size:18px}.stn .n small{display:block;color:var(--ink-muted);font-family:var(--font-mono);font-size:14px}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:16px;white-space:nowrap}
+.st.ok{color:var(--zone-good)}.st.mid{color:var(--caution-ink)}.st.bad{color:var(--signal)}.st.na,.st.old{color:var(--ink-muted)}
+.v{grid-column:1/-1;display:grid;grid-template-columns:auto auto auto;justify-content:space-between;gap:8px;margin-top:4px}
+.v div{min-width:0}.v small{display:block;font-size:14px;color:var(--ink-muted)}.v b{font-family:var(--font-mono);font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tmp{grid-column:1/-1;display:flex;gap:8px;align-items:flex-start;font-weight:600}.tmp .icon{flex:none;margin-top:2px}
+.tmp.bad .icon{color:var(--signal)}.tmp.mid .icon{color:var(--caution-ink)}
+.in{border-top:var(--rule-hair);padding:12px;display:grid;gap:12px}
+.in h4{margin:0;font-size:16px}
+.per{display:grid;gap:0}.per div{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:8px;border-top:var(--rule-hair)}
+.per div.on{background:var(--paper-2);box-shadow:inset 4px 0 0 var(--ink)}
+.per .mono{font-weight:600;font-size:14px;white-space:nowrap;line-height:24px}.per em{font-style:normal;font-weight:700;display:block}
+.raw{font-family:var(--font-mono);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;background:var(--paper-2);padding:8px}
+.wt{width:100%;border-collapse:collapse;background:var(--field);border:var(--rule-line)}
+.wt th{font-size:14px;color:var(--ink-muted);text-align:right;padding:8px}.wt td{border-top:var(--rule-hair);padding:12px 8px;text-align:right;font-family:var(--font-mono);font-size:16px;font-weight:600;white-space:nowrap}
+.wt th:first-child,.wt td:first-child{text-align:left;font-family:var(--font-text);white-space:normal}.wt td small{display:block;font-weight:400;color:var(--ink-muted)}
+.arr{display:inline-block;vertical-align:-3px;margin-right:4px}
+.bigbtn{min-height:56px;width:100%;justify-content:center}
+.sr{display:flex;align-items:center;gap:8px;border:var(--rule-line);background:var(--field);padding:0 12px;min-height:56px}.sr input{border:0;background:none;flex:1;min-width:0;font-size:18px;color:var(--ink);outline-offset:4px}
+.wide .two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}.two{display:grid;gap:12px}
+.help summary{min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer}
+</style></head><body><script type="module">
+import { ICON_NODES } from "/src/ui/iconData.ts";
+const I=(n,s=20,x='')=>'<svg class="icon" '+x+' viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">'+(ICON_NODES[n]||[]).map(([t,a])=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>';
+const Q=new URLSearchParams(location.search),S=Q.get('s'),WIDE=innerWidth>=900;
+const st={tab:Q.get('t')||'route',open:Q.get('o'),old:Q.get('old')==='1',sig:Q.get('sig')==='1',sigOpen:false};
+if(Q.get('n')==='1')document.documentElement.dataset.theme='dark';
+const LV={ok:['circle-check','Correct'],mid:['diamond-alert','Limite'],bad:['triangle-alert','Mauvais'],na:['info','Pas de prévision'],old:['info','Trop ancien']};
+const state=l=>'<span class="st '+l+'">'+I(LV[l][0])+LV[l][1]+'</span>';
+const D=[
+ {c:'LFAA',n:'Départ-Ville',h:'14:00',l:'ok',v:['4 500 ft','≥ 10 km','180° 10 kt'],per:[['12:00 – 16:00','','Plafond 4 500 ft, ≥ 10 km, 180° 10 kt',1],['16:00 – 22:00','Ensuite','Plafond 3 500 ft, ≥ 10 km, 250° 8 kt']],raw:['METAR LFAA 201230Z 18010KT 9999 BKN045 08/04 Q1013','TAF LFAA 201100Z 2012/2021 18010KT 9999 BKN045 BECMG 2015/2016 25008KT BKN035']},
+ {c:'LFBB',n:'Montagne',h:'14:35',l:'mid',v:['2 000 ft','7 km','200° 14 kt'],per:[['12:00 – 18:00','','Plafond 2 000 ft, 7 km, 200° 14 kt',1]],raw:['METAR LFBB 201230Z 20014KT 7000 BKN022 06/04 Q1012','TAF LFBB 201100Z 2012/2021 20014KT 7000 BKN020']},
+ {c:'LFCC',n:'Plateau',h:'14:50',l:'bad',v:['1 800 ft','6 km','210° 12 kt'],t:['bad','Par moments : plafond 400 ft, 1 500 m, brouillard'],per:[['12:00 – 18:00','','Plafond 1 800 ft, 6 km, 210° 12 kt',1],['14:00 – 17:00','Par moments','Plafond 400 ft, 1 500 m, brouillard',1],['18:00 – 22:00','Ensuite','Plafond 1 200 ft, 4 km']],raw:['METAR LFCC 201230Z 21012KT 6000 BKN018 05/04 Q1012','TAF LFCC 201100Z 2012/2021 21012KT 6000 BKN018 TEMPO 2013/2016 1500 FG BKN004']},
+ {c:'LFDD',n:'Arrivée-Plaine',h:'15:25',l:'na',v:['5 000 ft','≥ 10 km','240° 9 kt'],obs:1,per:null,raw:['METAR LFDD 201230Z 24009KT 9999 BKN050 09/05 Q1014']},
+];
+const vals=(v)=>'<span class="v">'+['Plafond','Visibilité','Vent'].map((k,i)=>'<div><small>'+k+'</small><b>'+v[i]+'</b></div>').join('')+'</span>';
+const card=(x,time=true)=>{const d=st.old?{...x,l:'old'}:x;return '<div class="stn '+d.l+'"><button data-o="'+d.c+'" aria-expanded="'+(st.open===d.c)+'">'
+ +(time?'<span class="h">'+d.h+'</span>':'<span class="h">'+I('cloud-sun',24)+'</span>')+'<span class="n"><b>'+d.n+'</b><small>'+d.c+(time?'':' · '+d.km)+'</small></span>'+state(d.l)
+ +(d.obs?'<span class="tmp">'+I('info')+'Seulement le temps observé à 13:30 :</span>':'')+vals(d.v)
+ +(d.t?'<span class="tmp '+d.t[0]+'">'+I(LV[d.t[0]][0])+d.t[1]+'</span>':'')+'</button>'
+ +(st.open===d.c?'<div class="in"><h4>Observé à 13:30</h4>'+vals(d.c==='LFCC'?['1 800 ft','6 km','210° 12 kt']:d.v)+'<p>Température 5 °C, point de rosée 4 °C, QNH 1012</p>'
+  +(d.per?'<h4>Prévu</h4><div class="per">'+d.per.map(([h,k,x,on])=>'<div class="'+(on?'on':'')+'"><span class="mono">'+h+'</span><span>'+(k?'<em>'+k+'</em>':'')+x+'</span></div>').join('')+'</div><p class="muted small">Trait noir : à ton heure de passage.</p>':'<p>Ce terrain ne publie pas de prévision.</p>')
+  +'<h4>Messages officiels bruts (heure UTC)</h4>'+d.raw.map(r=>'<pre class="raw">'+r+'</pre>').join('')+'</div>':'')+'</div>'};
+const answer=(l,t,x,act='')=>'<div class="answer '+l+'" role="status">'+I({ok:'circle-check',caution:'diamond-alert',bad:'triangle-alert',info:'info'}[l],24)+'<b>'+t+'</b><span>'+x+'</span>'+act+'</div>';
+const fresh=()=>'<div class="fresh"><span class="'+(st.old?'old':'')+'">'+(st.old?'Météo reçue il y a 4 h 25':'Météo reçue il y a 12 min')+'</span><button class="has-icon" data-a="refresh">'+I('refresh-cw')+'Actualiser</button></div>';
+const help='<details class="help"><summary>'+I('info')+'Que veut dire Correct, Limite, Mauvais ?</summary><p>Correct : plafond au-dessus de 3 000 ft et plus de 8 km. Mauvais : plafond sous 1 000 ft ou moins de 5 km. Limite : entre les deux. Ce sont des repères américains, pas les minima VFR français.</p></details>';
+const src='<p class="src">Briefing officiel : <a href="https://aviation.meteo.fr/">Aeroweb</a> ou <a href="https://sofia-briefing.aviation-civile.gouv.fr/">SOFIA</a></p>';
+const sig=()=>!st.sig?'':'<button class="sg" data-a="sig" aria-expanded="'+st.sigOpen+'">'+I('cloud-lightning',24)+'<span><b>SIGMET sur ta route : orages</b>De 14:00 à 18:00, du sol au FL 300</span>'+I('chevron-down')+'</button>'+(st.sigOpen?'<pre class="raw">SIGMET 2 VALID 201300/201700 EMBD TS OBS TOP FL300 (exemple inventé)</pre>':'');
+const arrow=d=>'<span class="arr" style="transform:rotate('+(d-90)+'deg)">'+I('arrow-left',18)+'</span>';
+const T={
+ route:()=>(st.old?answer('bad','Météo trop vieille','Reçue il y a 4 h 25. Vérifie sur Aeroweb avant de décider.'):answer('bad','Mauvais à Plateau vers 14:50','Par moments : plafond 400 ft, 1 500 m.'))+sig()+fresh()
+   +'<div class="two">'+D.map(d=>card(d)).join('')+'</div>'+help+src,
+ vents:()=>answer('info','Vent de face : 12 kt en moyenne','Vol de 1 h 25, soit 9 min de plus que sans vent.')
+   +'<div class="fresh"><span>Vents reçus il y a 20 min</span><button class="has-icon" data-a="refresh">'+I('refresh-cw')+'Actualiser</button></div>'
+   +'<table class="wt"><tr><th>Branche</th><th>Vent</th><th>Effet</th></tr>'+[['Montagne','2 500 ft · 14:00',200,18,'Face 14 kt'],['Plateau','4 500 ft · 14:35',210,22,'Face 16 kt'],['Arrivée-Plaine','4 500 ft · 14:50',240,20,'Face 8 kt']].map(([n,a,d,s,e])=>'<tr><td><b>'+n+'</b><small>'+a+'</small></td><td>'+arrow(d)+d+'° '+s+' kt</td><td>'+e+'</td></tr>').join('')+'</table>'
+   +'<button class="btn-primary has-icon bigbtn">'+I('circle-check')+'Utiliser dans le log</button>'
+   +'<details class="help"><summary>'+I('chevron-right')+'Vents à toutes les altitudes</summary><p>Le tableau complet actuel, inchangé.</p></details><p class="src">Prévision calculée (Open-Meteo), pas une mesure. Elle ne remplace pas le briefing officiel.</p>',
+ terrains:()=>'<label class="sr">'+I('search')+'<input placeholder="Code ou nom du terrain" aria-label="Code ou nom du terrain"></label>'+fresh()+'<h3>Près de toi</h3><div class="two">'+[{...D[0],km:'4 NM'},{...D[1],km:'38 NM'}].map(d=>card(d,false)).join('')+'</div>'+help+src,
+ empty:()=>'<div class="emptybox"><h3>Pas encore de route</h3><p>Trace ta route pour voir la météo à chaque étape.</p><button class="btn-primary has-icon">'+I('route')+'Tracer une route</button></div><button class="has-icon bigbtn" data-t="terrains">'+I('search')+'Voir un terrain</button>',
+};
+const cat=(c,l)=>'<span class="cat cat-'+c+'">'+I(l,16)+c+'</span>';
+const OLD=()=>'<div class="answer bad">'+I('triangle-alert',24)+'<b>Au pire LIFR</b><span>LFCC (TAF TEMPO) · 4 METAR près de la route, dont 4 de plus de 90 min</span></div><div class="wx-source"><div class="wx-fresh"><span class="wx-old">Météo d\'il y a 4 h 25</span><button class="has-icon">'+I('refresh-cw')+'Actualiser</button></div><details class="rawbox"><summary>Ajouter des fichiers météo à la main</summary></details></div><h3>Route d\'essai · 20/12 13:00Z → 20/12 14:25Z</h3><h3>Stations près du couloir (≤ 25 NM)</h3><div class="wxrows">'
+ +[['LFAA','Départ-Ville','VFR','VFR'],['LFBB','Montagne','MVFR','MVFR'],['LFCC','Plateau','MVFR','LIFR'],['LFDD','Arrivée-Plaine','VFR','']].map(([c,n,a,b])=>{const ic={VFR:'circle-check',MVFR:'diamond-alert',LIFR:'triangle-alert'};return '<details class="wxrow"><summary><b class="mono">'+c+'</b><span class="wxrow-n">'+n+'</span><span class="wxrow-m"><span class="wx-old">4 h 54</span>'+cat(a,ic[a])+(b?'<small>TAF</small>'+cat(b,ic[b]):'')+'</span></summary></details>'}).join('')+'</div><h3>SIGMET sur la route</h3><p class="muted small">Aucun SIGMET sur la route pendant le vol.</p>';
+const tabs=(l,on)=>'<nav class="tabs">'+l.map(([k,i,t])=>'<button class="tabbtn" data-t="'+k+'"'+(k===on?' aria-current="page"':'')+'>'+I(i)+'<span>'+t+'</span></button>').join('')+'</nav>';
+const bar=()=>'<nav class="toolbar">'+(WIDE?[['navigation','Direct'],['route','Route'],['plane','Avion'],['cloud-sun','Météo'],['timer','Vol'],['file-text','Docs'],['database','Données'],['settings','Réglages']]:[['navigation','Direct'],['route','Route'],['ellipsis','Plus']]).map(([i,l])=>'<button class="has-icon" aria-pressed="'+(l==='Météo'||l==='Plus')+'">'+I(i)+l+'</button>').join('')+'</nav>';
+function draw(){
+  const was=st.tab==='old',e=st.tab==='empty';document.body.className=WIDE?'wide':'';
+  const y=document.querySelector('.screen')?.scrollTop||0;
+  document.body.innerHTML='<div class="app">'+bar()+'<div class="stage"><section class="screen"><header class="screen-head"><button class="has-icon icon-only" aria-label="Retour">'+I('arrow-left')+'</button><div class="sh-titles"><h2>Météo</h2>'+(was||e?'':'<div class="sh-sub">Route d\'essai · départ 14:00</div>')+'</div></header><div class="navscreen '+(was?'':'m')+'">'+(was?OLD():T[st.tab]())+'</div>'
+   +(was?tabs([['','file-text','Briefing'],['','cloud-sun','METAR'],['','timer','TAF'],['','cloud-lightning','SIGMET'],['','wind','Vents']].map((x,i)=>[i?'-':'old',x[1],x[2]]),'old'):tabs([['route','route','Ma route'],['vents','wind','Vents'],['terrains','search','Terrains']],e?'route':st.tab))+'</section></div></div>';
+  document.querySelector('.screen').scrollTop=st.keep?y:0;st.keep=false}
+const act=a=>{if(a==='night')document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';else if(a==='old')st.old=!st.old;else if(a==='sigmet')st.sig=!st.sig;else if(a==='sig')st.sigOpen=!st.sigOpen;else if(a==='refresh')st.old=false;else return;if(a!=='night'&&a!=='sig'&&a!=='refresh')st.tab='route';st.keep=true;draw()};
+if(S){draw();document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{t,o,a}=b.dataset;if(t&&T[t]){st.tab=t;st.open=null;draw()}else if(o){st.open=st.open===o?null:o;st.keep=true;draw()}else if(a)act(a)});addEventListener('message',e=>{if(e.origin===location.origin&&typeof e.data==='string')act(e.data)})}
+else{
+  document.body.className='index';
+  const fig=(q,w,h,k,c,id='')=>'<figure><figcaption>'+c+'</figcaption><div class="frame"><iframe '+(id?'id="'+id+'" ':'')+'title="'+c+'" src="design-meteo.html?s=1&'+q+'" data-k="'+k+'" style="width:'+w+'px;height:'+h+'px"></iframe></div></figure>';
+  const row=(t,l,f)=>'<section><h2>'+t+'</h2><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pair">'+f.join('')+'</div></section>';
+  document.body.insertAdjacentHTML('beforeend','<h1>Nouvelle page Météo</h1><p>Maquette à valider. Les terrains, les codes et la météo sont inventés.</p>'
+  +row('1. Essaie toi-même',['Touche un terrain pour voir le détail, puis les onglets Vents et Terrains.'],['<div style="max-width:100%"><div class="sim"><button data-m="old">Météo trop vieille</button><button data-m="sigmet">SIGMET sur la route</button><button data-m="night">Jour / nuit</button></div>'+fig('t=route',390,844,.8,'Téléphone','demo')+'</div>'])
+  +row('2. Ma route remplace Briefing, METAR, TAF et SIGMET',['Les terrains sont dans l\'ordre du vol, avec ton heure de passage.','Le temps affiché est celui prévu à cette heure-là, dégradations temporaires comprises.','Des mots simples à la place de VFR, MVFR, LIFR.'],[fig('t=old',390,844,.8,'Avant'),fig('t=route',390,844,.8,'Après')])
+  +row('3. Un terrain ouvert',['Observé, prévu heure par heure, puis les messages officiels.'],[fig('t=route&o=LFCC',390,1250,.65,'Détail de Plateau')])
+  +row('4. Les alertes',['Si la météo est trop vieille, c\'est la première chose que tu lis, et plus aucun terrain n\'est marqué « Correct ».','Le SIGMET apparaît en haut, seulement s\'il touche ta route.'],[fig('t=route&old=1',390,844,.8,'Météo trop vieille'),fig('t=route&sig=1',390,844,.8,'SIGMET sur la route')])
+  +row('5. Vents et Terrains',['Vents : l\'effet sur ton vol d\'abord, puis une ligne par branche. Les vents se chargent à l\'ouverture de cet onglet.','Terrains : chercher un terrain hors de ta route.'],[fig('t=vents',390,844,.8,'Vents'),fig('t=terrains',390,844,.8,'Terrains'),fig('t=empty',390,844,.8,'Sans route')])
+  +row('6. Nuit et grand écran',[],[fig('t=route&n=1',390,844,.8,'Nuit'),fig('t=route',1180,820,.5,'Tablette ou ordinateur')]));
+  document.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>document.getElementById('demo').contentWindow.postMessage(x.dataset.m,location.origin));
+  const fit=()=>document.querySelectorAll('iframe').forEach(i=>{const w=parseInt(i.style.width),h=parseInt(i.style.height),k=Math.min(+i.dataset.k,(document.documentElement.clientWidth-52)/w),f=i.parentElement;f.style.width=w*k+'px';f.style.height=h*k+'px';i.style.transform='scale('+k+')'});
+  fit();addEventListener('resize',fit);
+}
+</script></body></html>
