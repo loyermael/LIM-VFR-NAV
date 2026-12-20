@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./ui/Icon";
 import { Category } from "./WxTabs";
 import { NotamCard } from "./NotamTab";
 import type { Notam } from "./notam";
-import { distance, formatQuantity, latestMetarByStation, latestTafByStation, unitLabel, type Airfield, type LatLon, type Metar, type Taf, type UnitPrefs } from "@lim/core";
+import { distance, formatQuantity, latestMetarByStation, tafForTime, unitLabel, type Airfield, type LatLon, type Metar, type Taf, type UnitPrefs } from "@lim/core";
 import { airfieldDetails } from "./aeroGeo";
 import { t, type Key, type Lang } from "./i18n";
 import type { DocRecord } from "./docStore";
@@ -80,7 +80,7 @@ export function AdInfo(p: {
   const metarMap = latestMetarByStation(p.metars);
   const exact = a.icao ? metarMap.get(a.icao) : undefined;
   const near = exact ? { s: exact, d: 0 } : nearest([...metarMap.values()], at, 40 * 1852);
-  const taf = a.icao ? latestTafByStation(p.tafs).get(a.icao) : undefined;
+  const taf = a.icao ? tafForTime(p.tafs.filter((x) => x.station === a.icao), p.nowMs) : null;
   const docs = p.docs.filter((x) => a.icao && x.icao === a.icao);
   const keys = ["Altitude", "Pistes", "Fréquences", "Accès"].filter((k) => d[k] !== undefined);
   return (

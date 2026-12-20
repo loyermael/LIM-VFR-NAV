@@ -5,7 +5,7 @@ import { InfoTip } from "./ui/InfoTip";
 import { Source } from "./ui/Source";
 import { useMemo, useState } from "react";
 import {
-  ageMinutes, distance, formatQuantity, latestMetarByStation, latestTafByStation, METAR_STALE_MINUTES, nmToMeters, nauticalMiles, sigmetsAlongRoute, stationsNearRoute, tafStatus, unitLabel,
+  ageMinutes, distance, formatQuantity, latestMetarByStation, METAR_STALE_MINUTES, nmToMeters, nauticalMiles, sigmetsAlongRoute, stationsNearRoute, tafForTime, tafStatus, unitLabel,
   type Conditions, type LatLon, type Metar, type Taf, type UnitPrefs,
 } from "@lim/core";
 import { t, type Key, type Lang } from "./i18n";
@@ -97,16 +97,17 @@ function Values({ c, p }: { c: Conditions; p: WxCommon }) {
 /** Deux-points : précédé d'une espace en français seulement. */
 const colon = (lang: Lang) => (lang === "fr" ? " :" : ":");
 
-interface StationItem { id: string; name: string; lat: number; lon: number; metar: Metar | null; taf: Taf | null }
+interface StationItem { id: string; name: string; lat: number; lon: number; metar: Metar | null; tafs: readonly Taf[] }
 
 /** Stations connues par leur METAR ou leur TAF (certaines n'ont que l'un des deux). */
 function useStationItems(p: WxCommon): StationItem[] {
   return useMemo(() => {
-    const metars = latestMetarByStation(p.metars?.items ?? []), tafs = latestTafByStation(p.tafs?.items ?? []);
+    const metars = latestMetarByStation(p.metars?.items ?? []), tafs = new Map<string, Taf[]>();
+    for (const x of p.tafs?.items ?? []) tafs.set(x.station, [...(tafs.get(x.station) ?? []), x]);
     return [...new Set([...metars.keys(), ...tafs.keys()])].flatMap((id) => {
-      const metar = metars.get(id) ?? null, taf = tafs.get(id) ?? null;
-      const s = metar ?? taf;
-      return s ? [{ id, name: stationName(s.name), lat: s.lat, lon: s.lon, metar, taf }] : [];
+      const metar = metars.get(id) ?? null, own = tafs.get(id) ?? [];
+      const s = metar ?? own[0];
+      return s ? [{ id, name: stationName(s.name), lat: s.lat, lon: s.lon, metar, tafs: own }] : [];
     });
   }, [p.metars, p.tafs]);
 }
@@ -119,7 +120,7 @@ function worseText(x: StationWx["worse"][number], p: WxCommon): string {
 }
 
 /** Un terrain : heure de passage, état, trois valeurs ; toucher ouvre l'observé, le prévu et les messages bruts. */
-function StationCard({ s, wx, atMs, sub, old, p }: { s: StationItem; wx: StationWx; atMs: number | null; sub: string; old: boolean; p: WxCommon }) {
+function StationCard({ s, taf, wx, atMs, sub, old, p }: { s: StationItem; taf: Taf | null; wx: StationWx; atMs: number | null; sub: string; old: boolean; p: WxCommon }) {
   const T = (k: Key) => t(p.lang, k);
   const [open, setOpen] = useState(false);
   const level: WxLevel = old ? "old" : wx.level;
@@ -148,11 +149,11 @@ function StationCard({ s, wx, atMs, sub, old, p }: { s: StationItem; wx: Station
               <p>{[phenomenaText(s.metar.conditions.weather, p.lang), `${T("wxm.temp")} ${temperatureText(s.metar.temperature, s.metar.dewpoint)}`, s.metar.qnh === null ? "" : `QNH ${formatQuantity("pressure", p.prefs, s.metar.qnh)} ${unitLabel("pressure", p.prefs)}`].filter(Boolean).join(" · ")}</p>
             </>
           )}
-          {s.taf ? (
+          {taf ? (
             <>
-              <h4>{T("wxr2.forecast")}{tafStatus(s.taf, p.nowMs) === "expired" && <span className="wx-old"> ({T("wxt.expired")})</span>}</h4>
+              <h4>{T("wxr2.forecast")}{tafStatus(taf, p.nowMs) === "expired" && <span className="wx-old"> ({T("wxt.expired")})</span>}</h4>
               <div className="wxper">
-                {s.taf.periods.map((x, i) => (
+                {taf.periods.map((x, i) => (
                   <div key={i} className={when >= x.from && when < x.to ? "on" : undefined}>
                     <span className="mono">{time(x.from)} – {time(x.to)}</span>
                     <span>
@@ -168,7 +169,7 @@ function StationCard({ s, wx, atMs, sub, old, p }: { s: StationItem; wx: Station
           ) : <p>{T("wxr2.noTaf")}</p>}
           <h4>{T("wxr2.raw")}</h4>
           {s.metar && <pre className="wx-raw">{s.metar.raw}</pre>}
-          {s.taf && <pre className="wx-raw">{s.taf.raw}</pre>}
+          {taf && <pre className="wx-raw">{taf.raw}</pre>}
         </div>
       )}
     </div>
@@ -220,7 +221,8 @@ export function RouteWxTab(p: WxCommon) {
   const old = age > DATASET_STALE_MIN;
   const list = near.map((n) => {
     const atMs = p.legs ? passageMs(start.startMs, n.along as number, p.legs) : start.startMs;
-    return { s: n.station, atMs, wx: assessStation(n.station.metar, n.station.taf, atMs, p.nowMs) };
+    const taf = tafForTime(n.station.tafs, atMs);
+    return { s: n.station, taf, atMs, wx: assessStation(n.station.metar, taf, atMs, p.nowMs) };
   });
   const worst = list.reduce<WxLevel>((l, x) => worseLevel(l, x.wx.level), "ok");
   const first = list.find((x) => x.wx.level === worst);
@@ -256,7 +258,7 @@ export function RouteWxTab(p: WxCommon) {
         </details>
       ))}
       <Fresh p={p} age={age} />
-      <div className="wxcards">{list.map((x) => <StationCard key={x.s.id} s={x.s} wx={x.wx} atMs={p.legs ? x.atMs : null} sub="" old={old} p={p} />)}</div>
+      <div className="wxcards">{list.map((x) => <StationCard key={x.s.id} s={x.s} taf={x.taf} wx={x.wx} atMs={p.legs ? x.atMs : null} sub="" old={old} p={p} />)}</div>
       {sigmets.length === 0 && <p className="muted small">{T(!p.sigmets ? "wxr2.sigmetMissing" : ageMinutes(p.sigmets.meta.fetchedAtMs, p.nowMs) > DATASET_STALE_MIN ? "wxr2.sigmetOld" : "wxb.noSigmet")}</p>}
       <Foot p={p} />
     </div>
@@ -286,7 +288,7 @@ export function StationsTab(p: WxCommon) {
       <h3>{T(q !== "" ? "wxm.results" : p.gps ? "wxm.nearMe" : anchor ? "wxm.nearStart" : "wxm.first")}</h3>
       {shown.length === 0 && <p className="muted">{T("wxm.none")}</p>}
       <div className="wxcards">
-        {shown.map(({ s, dist }) => <StationCard key={s.id} s={s} wx={assessStation(s.metar, s.taf, p.nowMs, p.nowMs)} atMs={null} sub={dist === null ? "" : `${formatQuantity("distance", p.prefs, dist)} ${unitLabel("distance", p.prefs)}`} old={old} p={p} />)}
+        {shown.map(({ s, dist }) => ({ s, dist, taf: tafForTime(s.tafs, p.nowMs) })).map(({ s, dist, taf }) => <StationCard key={s.id} s={s} taf={taf} wx={assessStation(s.metar, taf, p.nowMs, p.nowMs)} atMs={null} sub={dist === null ? "" : `${formatQuantity("distance", p.prefs, dist)} ${unitLabel("distance", p.prefs)}`} old={old} p={p} />)}
       </div>
       <Foot p={p} />
     </div>

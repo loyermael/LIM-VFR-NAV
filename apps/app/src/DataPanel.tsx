@@ -17,9 +17,11 @@ const ageText = (iso: string, nowMs: number, lang: Lang): string => {
 };
 
 /** Une ligne de données : titre, taille, et soit la progression, soit l'état. */
-function Row(p: { lang: Lang; pack: PackHook; ds: PackDataset; nowMs: number }) {
+function Row(p: { lang: Lang; pack: PackHook; ds: PackDataset; nowMs: number; atMs?: number | null }) {
   const T = (k: Key) => t(p.lang, k);
-  const have = p.pack.installed.datasets[p.ds.id];
+  const installed = p.pack.installed.datasets[p.ds.id];
+  // Le relais peut avoir apporté une météo plus récente que le paquet.
+  const have = p.atMs && p.atMs > (installed ? Date.parse(installed.updatedAt) : 0) ? { updatedAt: new Date(p.atMs).toISOString() } : installed;
   const st = p.pack.status[p.ds.id];
   const pct = st?.state === "downloading" ? Math.min(100, Math.floor((st.loaded / Math.max(1, st.total)) * 100)) : null;
   return (
@@ -50,7 +52,7 @@ function Row(p: { lang: Lang; pack: PackHook; ds: PackDataset; nowMs: number }) 
 }
 
 /** Données : des packages à installer (France…), des données qui se mettent à jour seules (météo), et c'est tout. */
-export function DataPanel(p: { lang: Lang; pack: PackHook; nowMs: number; onRemovePackage: () => void }) {
+export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: number | null; nowMs: number; onRemovePackage: () => void }) {
   const T = (k: Key) => t(p.lang, k);
   const k = p.pack;
   const countries: readonly PackCountry[] = k.manifest?.countries ?? [];
@@ -95,7 +97,7 @@ export function DataPanel(p: { lang: Lang; pack: PackHook; nowMs: number; onRemo
       })}
 
       <h3>{T("dp.auto")}</h3>
-      {live.map((d) => <Row key={d.id} lang={p.lang} pack={k} ds={d} nowMs={p.nowMs} />)}
+      {live.map((d) => <Row key={d.id} lang={p.lang} pack={k} ds={d} nowMs={p.nowMs} atMs={d.id === "weather" ? p.weatherAtMs : null} />)}
       {live.length > 0 && !k.checking && !k.installed.country && <div className="choices"><button onClick={k.refresh}>{T("wxd.refresh")}</button></div>}
       {k.lastError && <p className="muted small" role="status">{T("dp.offline")}</p>}
 

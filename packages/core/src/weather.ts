@@ -368,6 +368,15 @@ export function latestMetarByStation(metars: readonly Metar[]): Map<string, Meta
 }
 
 /** Dernier TAF de chaque station. */
+/**
+ * TAF à utiliser pour un instant : le plus récent de ceux qui le couvrent, sinon le dernier émis. Un nouveau TAF est publié environ
+ * une heure avant de commencer : d'ici là, c'est le précédent qui est en vigueur.
+ */
+export function tafForTime(tafs: readonly Taf[], atMs: number): Taf | null {
+  const newest = (list: readonly Taf[]) => list.reduce<Taf | null>((best, x) => (best === null || x.issuedAt > best.issuedAt ? x : best), null);
+  return newest(tafs.filter((x) => x.validFrom <= atMs && atMs < x.validTo)) ?? newest(tafs);
+}
+
 export function latestTafByStation(tafs: readonly Taf[]): Map<string, Taf> {
   const m = new Map<string, Taf>();
   for (const x of tafs) {

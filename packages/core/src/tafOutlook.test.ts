@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { mergeConditions, parseAwcTafs, tafOutlook, type Taf } from "./weather";
+import { mergeConditions, parseAwcTafs, tafForTime, tafOutlook, type Taf } from "./weather";
 
 const H = 3600;
 const T0 = 1_797_746_400; // 20/12/2026 06:00Z
 const ms = (h: number) => (T0 + h * H) * 1000;
 const p = (from: number, to: number, o: Record<string, unknown> = {}) => ({ timeFrom: T0 + from * H, timeTo: T0 + to * H, timeBec: null, fcstChange: null, probability: null, wdir: 200, wspd: 10, wgst: null, visib: "6+", vertVis: null, wxString: null, notDecoded: null, clouds: [{ cover: "BKN", base: 4000, type: null }], ...o });
 const taf = (...fcsts: unknown[]): Taf => parseAwcTafs([{ icaoId: "LFXX", name: "X", lat: 45, lon: 3, issueTime: T0, validTimeFrom: T0, validTimeTo: T0 + 24 * H, rawTAF: "TAF", fcsts }]).items[0] as Taf;
+
+describe("tafForTime", () => {
+  const mk = (issuedAt: number, validFrom: number, validTo: number) => ({ issuedAt, validFrom, validTo }) as Taf;
+  const old = mk(1, 10, 20), next = mk(2, 18, 30), amended = mk(3, 18, 30);
+  it("le TAF en vigueur, pas celui qui n'a pas commencé", () => {
+    expect(tafForTime([next, old], 15)).toBe(old);
+    expect(tafForTime([old, next], 19)).toBe(next);
+    expect(tafForTime([old, next, amended], 25)).toBe(amended);
+  });
+  it("rien ne couvre l'heure : le dernier émis", () => {
+    expect(tafForTime([old, next], 40)).toBe(next);
+    expect(tafForTime([], 1)).toBeNull();
+  });
+});
 
 describe("tafOutlook", () => {
   it("hors validité : rien n'est inventé", () => {

@@ -16,7 +16,7 @@ import { airfieldDetails, airfieldsToGeoJSON, airspaceDetails, sortAirspacesTopD
 import { deleteDataset, importAeroFiles, loadDatasets, saveDataset, type AirfieldDataset, type AirspaceDataset } from "./datasets";
 import { addPoint, fromRouteFile, movePoint, newRoute, renamePoint, reverseRoute, setDepartureMs, setLegWind, toWindPlan, type RouteRecord } from "./routeEdit";
 import { deleteRoute, loadActiveRouteId, loadRoutes, saveActiveRouteId, saveRoute } from "./routeStore";
-import { FormatError, isDroneZone, airspaceAhead, airspacesAlongRoute, computeNavLog, importRoute, legWindsFromForecasts, litersPerHour, meters, stationsNearRoute, type Aircraft } from "@lim/core";
+import { FormatError, isDroneZone, airspaceAhead, airspacesAlongRoute, computeNavLog, importRoute, latestTafByStation, legWindsFromForecasts, litersPerHour, meters, stationsNearRoute, type Aircraft } from "@lim/core";
 import { buildDossier } from "./dossierPdf";
 import { DocsTab } from "./DocsScreen";
 import { AdInfo, AdMenu } from "./AdMenu";
@@ -68,7 +68,8 @@ import { FRENCH_FIRS, deleteNotams, fetchIcaoNotams, icaoAt, loadNotams, mergeNo
 import { RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
 import { wxStart } from "./wxRoute";
 import { localTime } from "./wxFormat";
-import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet } from "./wxData";
+import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet, type WxSet } from "./wxData";
+import { onlyNewer, useWeatherRelay } from "./wxRelay";
 import { fetchWindsMany, loadWindCache, windKey } from "./windClient";
 import { DeviceBarometer, SimulatedBarometer, type PressureSource } from "./pressureSource";
 import { loadAltitude, loadBarSet, saveBarSet, loadGpsAltitudeRef, loadPerf, savePerf, loadUnitPrefs, loadVisibleGroups, saveVisibleGroups, saveAltitude, saveGpsAltitudeRef, saveUnitPrefs, loadFiguresColor, saveFiguresColor, loadTheme, saveTheme, type GpsAltitudeRef } from "./prefs";
@@ -496,15 +497,20 @@ export function App() {
       setRadarError(e instanceof Error ? e.message : String(e));
     }
   };
-  const importWx = async (files: File[]) => {
-    setWxBusy(true);
-    const out = await importWxFiles(files);
-    for (const d of out.sets) {
+  const storeWx = async (sets: readonly WxSet[]) => {
+    for (const d of sets) {
       await saveWx(d).catch(() => undefined);
       if (d.id === "metar") setMetarSet(d);
       else if (d.id === "taf") setTafSet(d);
       else setSigmetSet(d);
     }
+  };
+  /** Météo reçue toute seule (relais ou paquet de données) : ne remplace jamais une météo plus récente. */
+  const storeNewerWx = async (sets: readonly WxSet[]) => storeWx(onlyNewer(sets, await loadWx().catch(() => [])));
+  const importWx = async (files: File[]) => {
+    setWxBusy(true);
+    const out = await importWxFiles(files);
+    await storeWx(out.sets);
     setWxProblems(out.problems);
     setWxBusy(false);
   };
@@ -882,8 +888,9 @@ export function App() {
     else if (id === "spots") await importSpots(files);
     else if (id === "obstacles") await importOna(files);
     else if (id === "aero" || id === "airspaces" || id === "airfields") await importAero(files);
-    else if (id === "weather") await importWx(files);
+    else if (id === "weather") await storeNewerWx((await importWxFiles(files)).sets);
   });
+  const relay = useWeatherRelay(storeNewerWx);
   /** Redessine une carte (VAC…) plus nette depuis son PDF quand on zoome ; null si le PDF n'est pas disponible. Une image par (carte, échelle), gardée pour la session. */
   const hiresCache = useRef(new Map<string, string>());
   const renderDocHires = async (id: string, scale: number): Promise<string | null> => {
@@ -1016,7 +1023,10 @@ export function App() {
       const corridor = meters(25 * 1852);
       const crossed = aspSet ? airspacesAlongRoute(route, visibleAirspaces) : [];
       const metars = stationsNearRoute(route, metarSet?.items ?? [], corridor, 10).map((s) => s.station);
-      const tafs = stationsNearRoute(route, tafSet?.items ?? [], corridor, 10).map((s) => s.station);
+      const tafItems = tafSet?.items ?? [];
+      // Un terrain peut avoir deux TAF (celui en vigueur et le suivant) : 10 terrains, avec tous leurs TAF encore utiles.
+      const tafs = stationsNearRoute(route, [...latestTafByStation(tafItems).values()], corridor, 10)
+        .flatMap(({ station: s }) => tafItems.filter((x) => x.station === s.station && (x === s || x.validTo > Date.now())));
       const bytes = await buildDossier({
         lang, prefs, nowMs: Date.now(), route, navLog, aircraft: ac.active, loads: ac.loads, fuel: fuelSheet,
         crossed, hasAeroData: aspSet !== null, metars, tafs,
@@ -1895,7 +1905,7 @@ export function App() {
               </div>
             ) : screen === "data" ? (
               <div className="settings">
-                <DataPanel lang={lang} pack={pack} nowMs={now} onRemovePackage={() => { removeAero(); pack.removePackage(); }} />
+                <DataPanel lang={lang} pack={pack} weatherAtMs={metarSet?.meta.fetchedAtMs ?? null} nowMs={now} onRemovePackage={() => { removeAero(); pack.removePackage(); }} />
                 <details className="foldsec rawbox"><summary>{T("dp.fonds")}</summary>
                 <BaseMapPanel lang={lang} getViewBounds={() => mapApi.current?.getBounds() ?? null} routePoints={route?.points.map((x) => x.position) ?? []} position={fix?.position ?? null} />
                 </details>
@@ -1994,7 +2004,7 @@ export function App() {
                 const common: WxCommon = {
                   lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
                   metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
-                  onRefresh: pack.refresh, refreshing: pack.checking, onOpenData: () => open("data"),
+                  onRefresh: () => { relay.refresh(); pack.refresh(); }, refreshing: pack.checking || relay.busy, onOpenData: () => open("data"),
                   onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
                   onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
                 };

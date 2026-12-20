@@ -1,0 +1,9 @@
+# Relais météo : `npx wrangler deploy` depuis ce dossier (voir LISEZ-MOI.md).
+name = "lim-meteo"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Aucun journal des visites.
+[observability]
+enabled = false
