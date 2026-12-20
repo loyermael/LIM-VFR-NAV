@@ -1520,18 +1520,21 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 
 /* Météo : un terrain par carte, dans l'ordre de passage (maquette design-meteo.html). */
 .wxcards { display: grid; gap: var(--sp-3); }
-@media (min-width: 900px) { .wxcards { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (min-width: 900px) { .wxcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Deux cartes voisines ont la même hauteur, sauf à côté d'une carte ouverte. */
+  .wxs:nth-child(odd):has(> [aria-expanded="true"]) + .wxs, .wxs:nth-child(odd):has(+ .wxs > [aria-expanded="true"]) { align-self: start; } }
 .wxs { --lv: var(--hair); min-width: 0; background: var(--field); border: var(--rule-line); border-left: 10px solid var(--lv); }
 .wxs.lv-ok { --lv: var(--zone-good); } .wxs.lv-mid { --lv: var(--caution-ink); } .wxs.lv-bad { --lv: var(--signal); } .wxs.lv-na { border-left-style: dashed; }
-.wxs-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; width: 100%; min-height: var(--h-control); padding: var(--sp-3); border: 0; background: none; color: var(--ink); text-align: left; font-family: var(--font-text); font-stretch: normal; font-weight: 400; font-size: var(--fs-16); text-transform: none; letter-spacing: 0; }
+.wxs-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; width: 100%; min-height: var(--h-control); padding: var(--sp-3); border: 0; background: none; color: var(--ink); text-align: left; white-space: normal; font-family: var(--font-text); font-stretch: normal; font-weight: 400; font-size: var(--fs-16); text-transform: none; letter-spacing: 0; }
 .wxs-h { font-family: var(--font-mono); font-size: 22px; font-weight: 600; }
 .wxs-n { min-width: 0; overflow-wrap: anywhere; } .wxs-n:first-child { grid-column: 1 / 3; } .wxs-n b { font-size: 18px; } .wxs-n small { display: block; font-family: var(--font-mono); font-size: var(--fs-14); color: var(--ink-muted); }
 .wxs-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; color: var(--ink-muted); }
 .lv-ok .wxs-st { color: var(--zone-good); } .lv-mid .wxs-st { color: var(--caution-ink); } .lv-bad .wxs-st { color: var(--signal); }
 .wxs-line { grid-column: 1 / -1; display: flex; gap: var(--sp-2); align-items: flex-start; } .wxs-line .icon { flex: none; margin-top: 2px; } .wxs-line.strong { font-weight: 600; }
 .wxs-line.lv-mid .icon { color: var(--caution-ink); } .wxs-line.lv-bad .icon { color: var(--signal); }
-.wxv { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
-.wxv small { display: block; font-size: var(--fs-14); color: var(--ink-muted); } .wxv b { font-family: var(--font-mono); font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Colonnes fixes : mêmes positions d'une carte à l'autre, quelle que soit la longueur du vent. */
+.wxv { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); gap: var(--sp-1) var(--sp-3); }
+.wxv small { display: block; font-size: var(--fs-14); color: var(--ink-muted); } .wxv b { font-family: var(--font-mono); font-size: 18px; font-variant-numeric: tabular-nums; }
 .wxs-in { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--rule-hair); } .wxs-in h4, .wxs-in p { margin: 0; } .wxs-in h4 { font-size: var(--fs-16); }
 .wxper > div { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding: var(--sp-2); border-top: var(--rule-hair); }
 .wxper > div.on { background: var(--paper-2); box-shadow: inset 4px 0 0 var(--ink); } .wxper .mono { font-size: var(--fs-14); font-weight: 600; line-height: 24px; max-width: 124px; } .wxper b, .wxper em { display: block; }

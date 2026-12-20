@@ -134,8 +134,8 @@ function StationCard({ s, taf, wx, atMs, sub, old, p }: { s: StationItem; taf: T
         {atMs !== null && <span className="wxs-h">{time(atMs)}</span>}
         <span className="wxs-n"><b>{s.name}</b><small>{s.id}{sub && ` · ${sub}`}</small></span>
         <span className="wxs-st"><Icon name={LEVEL_ICON[level]} size={20} />{T(LEVEL_KEY[level])}</span>
-        {wx.source === "metar" && <span className="wxs-line"><Icon name="info" size={20} />{wx.outOfRange ? T("wxr2.outOfRange") : T("wxr2.observedOnly")} {seen}</span>}
         {wx.shown ? <Values c={wx.shown} p={p} /> : <span className="wxs-line">{T("wxr2.nothing")}</span>}
+        {wx.source === "metar" && <span className="wxs-line"><Icon name="info" size={20} />{wx.outOfRange ? T("wxr2.outOfRange") : T("wxr2.observedOnly")} {seen}</span>}
         {base && <span className="wxs-line">{base.charAt(0).toUpperCase() + base.slice(1)}</span>}
         {wx.worse.slice(0, 2).map((x, i) => <span key={i} className={`wxs-line strong lv-${x.level}`}><Icon name={LEVEL_ICON[x.level]} size={20} />{worseText(x, p)}</span>)}
         {wx.observedWorse && s.metar && <span className="wxs-line strong lv-bad"><Icon name="triangle-alert" size={20} />{seen}{colon(p.lang)} {conditionsText(s.metar.conditions, p.prefs, p.lang, false)}</span>}
