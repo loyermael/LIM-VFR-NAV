@@ -530,8 +530,8 @@ button.row { text-align: left; }
 .docbar { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .docbar button { flex: none; }
 .docbar .doctitle { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.screen:has(.docbar) > .screen-head, .screen:has(.acbar) > .screen-head { display: none; }
-.screen:has(.docbar) .tabs, .screen:has(.acbar) .tabs { display: none; }
+.screen:has(.docbar) > .screen-head { display: none; }
+.screen:has(.docbar) .tabs { display: none; }
 
 /* Fiche d'un point : nom (large) et altitude (étroite) sur une ligne. */
 .ptsheet-fields { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--sp-3); align-items: end; }
@@ -636,9 +636,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .pt-row .pt-name { min-height: var(--h-touch); height: var(--h-touch); }
 
 /* Fiche avion : barre unique (retour + titre), identité sur une ligne, progression en segments, paramètres en lignes « libellé | valeur » alignées. */
-.acbar { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.acbar button { flex: none; }
-.acbar .doctitle { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-id { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 0.6fr); gap: var(--sp-3); }
 .ac-id .field { height: var(--h-touch); min-height: var(--h-touch); font-size: var(--fs-16); font-weight: 600; text-align: left; }
 .ac-progress { display: flex; align-items: center; gap: var(--sp-3); }
@@ -690,9 +687,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 
 /* ---------- Écran Centrage : deux colonnes (chargement | résultats) en grand écran, une colonne sur téléphone ---------- */
 .bal { max-width: 1180px; margin-inline: auto; width: 100%; }
-.bal-id { display: flex; align-items: baseline; gap: var(--sp-2); }
-.bal-id b { font-family: var(--font-display); font-stretch: var(--stretch-display); font-weight: 800; font-size: 24px; }
-.bal-id span { font-family: var(--font-mono); font-size: 14px; color: var(--ink-muted); }
 .bal-cols { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 900px) { .bal-cols { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); } }
 .bal-sec { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
@@ -777,9 +771,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 
 /* ---------- Éditeur de fiche avion (refonte légère) ---------- */
 .aced { max-width: 1080px; margin-inline: auto; width: 100%; gap: var(--sp-3); }
-.aced .acbar { display: flex; }
-.aced-title h2 { margin: 0; font-family: var(--font-display); font-stretch: var(--stretch-display); font-weight: 800; font-size: 34px; line-height: 1; overflow-wrap: anywhere; }
-.aced-sub { font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); margin-top: 4px; }
 .aced-grid { display: grid; gap: var(--sp-3) var(--sp-4); grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .aced > *, .aced .sectbody > * { min-width: 0; }
 
@@ -835,7 +826,7 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 }
 
 /* barre d'action collante */
-.aced-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); background: var(--paper); border-top: 2px solid var(--ink); }
+.aced-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); background: var(--paper); border-top: 2px solid var(--ink); }
 .aced-saved { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--font-mono); font-size: 12px; color: var(--zone-good); }
 @media (max-width: 560px) { .aced-bar .btn-primary { flex: 1; justify-content: center; } }
 .uf-inp input { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -882,8 +873,6 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
 .addrow > button:first-child { border-style: dashed; }
 @media (max-width: 420px) { .addrow { grid-auto-flow: row; } }
 .addrow { margin-top: var(--sp-2); } .addrow > button:first-child { border: 2px dashed var(--ink-muted); background: transparent; } .addrow > button:not(:first-child) { border: var(--rule-line); }
-.aced-bar { box-shadow: 0 64px 0 0 var(--paper); }
-.aced-bar { bottom: calc(-1 * var(--sp-4)); padding-bottom: calc(var(--sp-2) + var(--sp-2)); }
 
 /* Avertissement NOTAM : prudence (orange, forme + texte), pas une erreur. */
 .notam-warn { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border: 2px solid var(--caution); background: var(--field); color: var(--ink); font-family: var(--font-text); font-size: var(--fs-14); }

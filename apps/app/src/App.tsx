@@ -191,9 +191,11 @@ export function App() {
     undoTimer.current = setTimeout(() => setUndo(null), 6000);
   };
   const [routeView, setRouteView] = useState<"list" | "detail">("list");
+  /** Écran Avion : la liste d'abord ; Fiche et Centrage n'existent qu'une fois un avion ouvert. */
+  const [acView, setAcView] = useState<"list" | "detail">("list");
   /** Chaque changement d'écran ou d'onglet repart du haut de la page. */
   const screenRef = useRef<HTMLElement>(null);
-  useEffect(() => { if (screenRef.current) screenRef.current.scrollTop = 0; }, [screen, tab, routeView]);
+  useEffect(() => { if (screenRef.current) screenRef.current.scrollTop = 0; }, [screen, tab, routeView, acView]);
   const [ceiling, setCeiling] = useState<number>(CEILING_FILTER.defaultFL);
   const [prefs, setPrefs] = useState<UnitPrefs>(loadUnitPrefs);
   const [gpsAltRef, setGpsAltRef] = useState<GpsAltitudeRef>(loadGpsAltitudeRef);
@@ -1116,15 +1118,21 @@ export function App() {
     setTab(0);
     closePanels();
     if (s === "nav") setRouteView("list");
+    if (s === "aircraft") setAcView("list");
   };
-  /** « Retour » remonte d'un niveau : du détail d'une route vers la liste, sinon vers la carte. */
   /** Altitudes manquantes : ouvre la liste des points et pose le curseur dans la première case vide. */
   const fillAltitudes = () => {
     setTab(0);
     setRouteView("detail");
     setTimeout(() => screenRef.current?.querySelector<HTMLInputElement>(".pt2-alt input:placeholder-shown")?.focus(), 80);
   };
-  const goBack = () => { if (screen === "nav" && tab === 0 && routeView === "detail") setRouteView("list"); else open("map"); };
+  const aircraftDetail = screen === "aircraft" && acView === "detail" && ac.active !== null;
+  /** « Retour » remonte d'un niveau : d'une route ou d'un avion vers sa liste, sinon vers la carte. */
+  const goBack = () => {
+    if (screen === "nav" && tab === 0 && routeView === "detail") setRouteView("list");
+    else if (aircraftDetail) { setTab(0); setAcView("list"); }
+    else open("map");
+  };
   const soon = (title: Key) => {
     setSoonTitle(title);
     open("soon");
@@ -1297,7 +1305,7 @@ export function App() {
   ];
   const swapBar = () => { const n = barSet === 0 ? 1 : 0; setBarSet(n); saveBarSet(n); };
 
-  const tabs = screen === "nav" ? NAV_TABS : screen === "aircraft" ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "traces" ? TRACES_TABS : screen === "settings" ? SETTINGS_TABS : null;
+  const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "traces" ? TRACES_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
   const split = wide && screen === "nav";
   const mapActive = screen === "map" || split;
@@ -1762,9 +1770,10 @@ export function App() {
               <Button icon="arrow-left" aria-label={T("back")} onClick={goBack} />
               <div className="sh-titles">
                 <h2>
-                  {screen === "soon" ? T(soonTitle) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : screen === "aircraft" && tab === 1 ? T("nav.wb") : T(SCREEN_TITLE[screen] ?? "soon")}
+                  {screen === "soon" ? T(soonTitle) : routeDetail ? route.name : screen === "nav" && tab === 2 ? T("nav.fuel") : screen === "nav" && tab === 3 ? T("navasp.title") : screen === "nav" && tab === 4 ? "NOTAM" : screen === "nav" && tab === 1 ? T("nav.log") : aircraftDetail && ac.active ? ac.active.registration || ac.active.name : T(SCREEN_TITLE[screen] ?? "soon")}
                 </h2>
-                {((screen === "aircraft" && tab === 1) || (screen === "nav" && (tab === 2 || tab === 3))) && route && (
+                {aircraftDetail && tab === 0 && ac.active?.registration && <div className="sh-sub">{ac.active.name}</div>}
+                {((aircraftDetail && tab === 1) || (screen === "nav" && (tab === 2 || tab === 3))) && route && (
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
                 )}
               </div>
@@ -1990,7 +1999,7 @@ export function App() {
                 plan={ac.plan}
                 onPlan={ac.updatePlan}
                 onLoads={(l) => ac.active && ac.setLoads(ac.active.id, l)}
-                onOpenSheet={() => open("aircraft")}
+                onOpenSheet={() => { open("aircraft"); if (ac.active) setAcView("detail"); }}
               />
             ) : screen === "nav" && tab === 3 ? (
               <SpacesTab
@@ -2090,18 +2099,21 @@ export function App() {
                 onDossier={() => void makeDossier()}
                 onShowRoute={() => { setFollow(false); setFit((f) => ({ nonce: f.nonce + 1, force: true })); if (!wide) open("map"); }}
               />
-            ) : screen === "aircraft" && tab === 0 ? (
+            ) : screen === "aircraft" && !(aircraftDetail && tab === 1) ? (
               <AircraftTab
                 lang={lang}
                 prefs={prefs}
                 aircraft={ac.list}
                 active={ac.active}
+                editing={aircraftDetail}
+                onEdit={() => { setTab(0); setAcView("detail"); }}
+                onDone={goBack}
                 onSelect={(id) => { ac.select(id); pushAircraftPerf(ac.list.find((x) => x.id === id) ?? null); }}
                 onPut={(a) => { ac.put(a); if (a.id === ac.activeId) pushAircraftPerf(a); }}
                 onRemove={ac.remove}
                 onUndoable={offerUndo}
               />
-            ) : screen === "aircraft" && tab === 1 ? (
+            ) : screen === "aircraft" ? (
               <BalanceTab
                 lang={lang}
                 prefs={prefs}

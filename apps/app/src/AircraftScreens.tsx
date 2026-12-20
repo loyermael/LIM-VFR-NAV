@@ -211,13 +211,6 @@ export function AircraftEditor(p: {
   );
   return (
     <div className="navscreen aced">
-      <div className="acbar">
-        <button className="has-icon" onClick={p.onDone}><Icon name="arrow-left" size={20} />{T("ac.list")}</button>
-      </div>
-      <div className="aced-title">
-        <h2>{a.registration || a.name}</h2>
-        {a.registration && <div className="aced-sub">{a.name}</div>}
-      </div>
       <div className="aced-grid">
         <TextField label={T("ac.registration")} value={a.registration} upper onCommit={(v) => set({ registration: v.toUpperCase() })} />
         <TextField label={T("ac.typeModel")} value={a.name} onCommit={(v) => v && set({ name: v })} />
@@ -333,6 +326,10 @@ export function AircraftEditor(p: {
 }
 
 interface AircraftTabProps {
+  /** Fiche ouverte (l'en-tête et les onglets sont tenus par App) ; sinon la liste. */
+  editing: boolean;
+  onEdit: () => void;
+  onDone: () => void;
   lang: Lang;
   prefs: UnitPrefs;
   aircraft: Aircraft[];
@@ -346,7 +343,6 @@ interface AircraftTabProps {
 /** Onglet « Fiche » : liste de mes avions (état de chaque fiche), puis édition d'une seule fiche à la fois. */
 export function AircraftTab(p: AircraftTabProps) {
   const T = (k: Key) => t(p.lang, k);
-  const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSortState] = useState<AircraftSort>(() => {
     try { const v = localStorage.getItem("lim.aircraftSort"); return v === "name" || v === "recent" ? v : "reg"; } catch { return "reg"; }
@@ -354,12 +350,12 @@ export function AircraftTab(p: AircraftTabProps) {
   const setSort = (v: AircraftSort) => { setSortState(v); try { localStorage.setItem("lim.aircraftSort", v); } catch { /* stockage bloqué */ } };
   const a = p.active;
   const shown = listAircraft(p.aircraft, a?.id ?? null, query, sort);
-  if (a && editing) return <AircraftEditor lang={p.lang} prefs={p.prefs} aircraft={a} onChange={p.onPut} onUndoable={p.onUndoable} onDone={() => setEditing(false)} />;
+  if (a && p.editing) return <AircraftEditor lang={p.lang} prefs={p.prefs} aircraft={a} onChange={p.onPut} onUndoable={p.onUndoable} onDone={p.onDone} />;
   const create = () => {
     const na = newAircraft(crypto.randomUUID(), `${T("ac.new")} ${p.aircraft.length + 1}`, Date.now());
     p.onPut(na);
     p.onSelect(na.id);
-    setEditing(true);
+    p.onEdit();
   };
   const status = (x: Aircraft) => { const d = validateAircraft(x); return d.length === 0 ? T("ac.statusOk") : `${T("ac.statusTodo")} (${d.length})`; };
   return (
@@ -387,7 +383,7 @@ export function AircraftTab(p: AircraftTabProps) {
           const done = validateAircraft(x).length === 0;
           return (
             <div className={sel ? "air-card sel" : "air-card"} key={x.id}>
-              <button className="air-main" aria-current={sel ? "true" : undefined} onClick={() => { p.onSelect(x.id); setEditing(true); }} aria-label={`${T("ac.edit")} : ${x.registration ? `${x.registration} · ` : ""}${x.name}`}>
+              <button className="air-main" aria-current={sel ? "true" : undefined} onClick={() => { p.onSelect(x.id); p.onEdit(); }} aria-label={`${T("ac.edit")} : ${x.registration ? `${x.registration} · ` : ""}${x.name}`}>
                 <span className="air-top">
                   {sel && <span className="route-badge"><Icon name="circle-check" size={16} />{T("ac.chosen")}</span>}
                   <span className={done ? "stat-good" : "stat-caution"}><Icon name={done ? "circle-check" : "diamond-alert"} size={16} />{status(x)}</span>
@@ -445,11 +441,6 @@ export function BalanceTab(p: BalanceProps) {
           <p className="muted">{T("fuel.noAircraft")}</p>
           <div className="choices"><Button role="primary" onClick={p.onOpenSheet}>{T("ac.goSheet")}</Button></div>
         </>
-      )}
-      {a && (
-        <div className="bal-id ac-chosen"><Icon name="circle-check" size={20} />
-          {a.registration ? <><b>{a.registration}</b><span>{a.name}</span></> : <b>{a.name}</b>}
-        </div>
       )}
       {a && defects.length > 0 && (
         <>
