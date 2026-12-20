@@ -79,7 +79,7 @@ Maquette avant / après : `apps/app/design-vol.html`.
 ## Paysage, panneaux et finitions (validé sur maquette le 19/12/2026)
 Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Téléphone couché** (`LANDSCAPE` dans `App.tsx`, même condition dans `styles.css`) : instruments en colonne à droite (252 px), boutons de carte de 48 px en deux colonnes, fiches ouvertes sur le côté, Docs / Données / Réglages dans « Plus » (aussi sur tablette en portrait, jusqu'à 1020 px).
-- **Un seul panneau à la fois** : toute ouverture passe par `closePanels()`. Sur écran large, « Calques » prend la place du panneau Route, qui revient à la fermeture.
+- **Un seul panneau à la fois** : toute ouverture passe par `closePanels()`. Sur écran large, « Calques » prend la place du panneau Espaces, qui revient à la fermeture.
 - **Boutons de carte et fiches** (`mapLayout.ts`) : les boutons remontent au-dessus de la fiche ; si la place manque, la colonne se réduit (centrer et orientation, puis rien), jamais un bouton coupé.
 - **Alerte GPS une seule fois** : bannière jusqu'à ce qu'on la touche, puis pastille ; un changement d'état du GPS ramène la bannière. Jamais de disparition automatique.
 - **Instruments** : libellés courts sur une ligne ; la référence d'altitude (QNH, BARO, GPS) est sous la valeur et toujours affichée.
@@ -117,3 +117,11 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Vu de loin** (`declutter.ts`) : trois niveaux, seuils aux zooms 6,4 et 7,6. À partir de 7,6 rien n'est retiré. En dessous, un message donne le nombre de zones cachées ; les zones traversées par la route restent (sauf les SIV). Seul le dessin change : alertes et fiche du double appui gardent tous les espaces. Réglage « Alléger la carte vue de loin » dans Calques.
 - **Suivi de l'avion** : la première position ouvre la carte au zoom 8,5, où aucune zone n'est cachée.
 - Échelle en milles nautiques en bas à droite. Mode d'emploi montré une fois, puis depuis Calques › « Revoir les gestes ».
+
+## Page Route en plein écran (validée sur maquette le 20/12/2026, `design-route.html`)
+
+- Tous les onglets de Route (Route, Log, Carburant, NOTAM) prennent l'écran entier, avec la flèche de retour, sur ordinateur comme sur téléphone. « Tracer », « Direct » et « Voir sur la carte » ouvrent la carte.
+- **Sauf Espaces** : carte et coupe ensemble. Ordinateur (≥ 1100 px) : carte à gauche, panneau de 600 px à droite. Téléphone et tablette debout : carte en haut (42 %), panneau dessous. Couchés : moitié-moitié. Dans ce panneau, la coupe vient en premier, puis le bilan et la liste.
+- **Lien carte → coupe** : une croix marque le centre de la carte. Quand le pilote déplace la carte, le point de la route le plus proche du centre (à moins d'un quart de la carte, 70 px au minimum) devient le curseur de la coupe. À la souris, survoler la route suffit.
+- **Lien coupe → carte** : toucher ou glisser sur la coupe amène la carte sur ce point. Le simple survol à la souris ne la déplace que si le point sort de l'écran. Toucher un espace de la liste amène carte et coupe au milieu de sa traversée.
+- En ouvrant Espaces, la carte quitte l'avion et se cadre sur la route ; le suivi revient en quittant l'onglet. Le profil en vol (bandeau du bas de la carte) n'est pas montré ici : la coupe le remplace.

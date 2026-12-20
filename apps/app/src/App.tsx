@@ -319,11 +319,19 @@ export function App() {
     setPrefs(next);
     saveUnitPrefs(next);
   };
-  // Le panneau Route réduit la carte : on recadre sur la route (seulement s'il n'y a pas d'avion à suivre).
-  const splitNow = wide && screen === "nav";
+  // Page Route en plein écran, sauf l'onglet Espaces : carte et coupe côte à côte (ordinateur) ou l'une sur l'autre (téléphone).
+  // La carte quitte alors l'avion pour montrer la route ; le suivi revient en quittant l'onglet.
+  const spacesSplit = screen === "nav" && tab === 3;
+  const followBefore = useRef<boolean | null>(null);
   useEffect(() => {
-    if (splitNow) setFit((f) => ({ nonce: f.nonce + 1, force: false }));
-  }, [splitNow]);
+    if (spacesSplit) {
+      followBefore.current = follow;
+      setFollow(false);
+      const id = window.setTimeout(() => setFit((f) => ({ nonce: f.nonce + 1, force: true })), 80);
+      return () => window.clearTimeout(id);
+    }
+    if (followBefore.current !== null) { setFollow(followBefore.current); followBefore.current = null; }
+  }, [spacesSplit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clavier (ordinateur) : Échap ferme les fiches, le tiroir et le mode tracé.
   useEffect(() => {
@@ -1085,7 +1093,7 @@ export function App() {
     lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
     metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
     onRefresh: () => { relay.refresh(); pack.refresh(); }, refreshing: pack.checking || relay.busy, onOpenData: () => open("data"),
-    onDrawRoute: () => { open(wide ? "nav" : "map"); setEditMode(true); },
+    onDrawRoute: () => { open("map"); setEditMode(true); },
     onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
   });
   const makeDossier = async () => {
@@ -1128,7 +1136,7 @@ export function App() {
   const setFlightProfile = (patch: Partial<FlightProfilePrefs>) => setFlightProfileState((prev) => { const n = { ...prev, ...patch }; saveFlightProfile(n); return n; });
   const onSpacesTab = screen === "nav" && tab === 3;
   /** Bandeau en vol : option activée, route active (pas un aperçu) et carte visible. */
-  const stripVisible = flightProfile.on && (screen === "map" || (wide && screen === "nav")) && !!activeRoute && !previewRoute && !!route && route.id === activeRoute.id && route.points.length >= 2;
+  const stripVisible = flightProfile.on && screen === "map" && !!activeRoute && !previewRoute && !!route && route.id === activeRoute.id && route.points.length >= 2;
   /** Espaces traversés par la route (onglet Espaces) : recalculé seulement quand la route ou les espaces changent. */
   const routeSpaces = useMemo(
     () => ((onSpacesTab || stripVisible) && route && route.points.length >= 2 && visibleAirspaces.length > 0 ? airspacesAlongRoute(route, visibleAirspaces.filter((x) => !isDroneZone(x))) : []),
@@ -1153,6 +1161,17 @@ export function App() {
     if (!h) return setCursorM(null);
     const pr = projectOnRoute(route.points, h, cursorM ?? aircraftM);
     setCursorM(pr && pr.offset <= 40 * h.metersPerPixel ? pr.along : null);
+  };
+  const onMapCenter = (c: { lat: number; lon: number; radiusM: number }) => {
+    if (!spacesSplit || !route) return;
+    const pr = projectOnRoute(route.points, c, cursorM ?? aircraftM);
+    setCursorMState(pr && pr.offset <= c.radiusM ? pr.along : null);
+  };
+  const [panTo, setPanTo] = useState<{ lat: number; lon: number; soft: boolean; n: number } | null>(null);
+  const cursorFromProfile = (d: number | null, how?: "go" | "soft") => {
+    setCursorM(d);
+    const q = d !== null && how && route ? positionAlong(route.points, d) : null;
+    if (q) setPanTo((s) => ({ lat: q.lat, lon: q.lon, soft: how === "soft", n: (s?.n ?? 0) + 1 }));
   };
   const cursorPos = useMemo(() => (onSpacesTab && cursorM !== null && route ? positionAlong(route.points, cursorM) : null), [onSpacesTab, cursorM, route]);
   /** Position de l'avion projetée sur la route (si le GPS est à moins de 10 km de la route). */
@@ -1408,7 +1427,7 @@ export function App() {
 
   const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
-  const split = wide && screen === "nav";
+  const split = spacesSplit;
   const mapActive = screen === "map" || split;
   /** Page d'une route : son nom sert de titre à l'écran. */
   const routeDetail = screen === "nav" && tab === 0 && routeView === "detail" && !!route;
@@ -1510,9 +1529,11 @@ export function App() {
         </div>
       )}
 
-      <div ref={stageRef} className={["stage", split ? "split" : "", sheetBox ? "lifted" : "", ctl === "none" ? "noctl" : ""].filter(Boolean).join(" ")}>
+      <div ref={stageRef} className={["stage", split ? "split" : "", split && !wide ? "vsplit" : "", sheetBox ? "lifted" : "", ctl === "none" ? "noctl" : ""].filter(Boolean).join(" ")}>
         <MapView
           onHover={onMapHover}
+          onCenter={onMapCenter}
+          panTo={panTo}
           cursor={cursorPos}
           theme={theme}
           emptyLabel={basePrefs.base === "none" && !(pack.baseUrl && !pack.installed.country) ? T("map.empty") : null}
@@ -1564,6 +1585,7 @@ export function App() {
           onMapApi={(api) => { mapApi.current = api; }}
           docFocus={docFocus}
         />
+        {split && <div className="mapcross" aria-hidden="true" />}
 
         {mapActive && (
           <div className="maptop">
@@ -2132,7 +2154,7 @@ export function App() {
                 nowMs={now}
                 exportedAtMs={aspSet?.meta.exportedAtMs ?? null}
                 cursorM={cursorM}
-                onCursor={setCursorM}
+                onCursor={cursorFromProfile}
                 aircraftM={aircraftM}
                 onFillAltitudes={fillAltitudes}
               />
@@ -2148,7 +2170,7 @@ export function App() {
                 failed={notamRelay.failed}
                 onRefresh={notamRelay.refresh}
                 onOpenData={() => open("data")}
-                onDrawRoute={() => { open(wide ? "nav" : "map"); setEditMode(true); }}
+                onDrawRoute={() => { open("map"); setEditMode(true); }}
                 onImportText={importNotamText}
                 onClearManual={() => { const parts = notamRef.current?.parts ?? []; void putNotams(parts.length > 0 ? buildSet(parts, [], Date.now()) : null); }}
               />
@@ -2210,14 +2232,14 @@ export function App() {
                 onReverseRoute={reverseRouteById}
                 onDeleteRoute={removeRoute}
                 onImportFile={(f) => void importRouteFile(f)}
-                onDirect={(i) => { pickRoutePoint(i); if (!wide) open("map"); }}
+                onDirect={(i) => { pickRoutePoint(i); open("map"); }}
                 airspaces={visibleAirspaces}
                 hasAero={aspSet !== null}
                 airfields={aptSet?.items ?? []}
                 targetIndex={adhoc || isPreview ? null : targetIndex}
-                onDrawOnMap={() => { if (!wide) open("map"); setEditMode(true); }}
+                onDrawOnMap={() => { open("map"); setEditMode(true); }}
                 onDossier={() => void makeDossier()}
-                onShowRoute={() => { setFollow(false); setFit((f) => ({ nonce: f.nonce + 1, force: true })); if (!wide) open("map"); }}
+                onShowRoute={() => { setFollow(false); setFit((f) => ({ nonce: f.nonce + 1, force: true })); open("map"); }}
               />
             ) : screen === "aircraft" && !(aircraftDetail && tab === 1) ? (
               <AircraftTab

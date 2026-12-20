@@ -18,7 +18,7 @@ const ICON = { inside: "triangle-alert", unknown: "diamond-alert", outside: "cir
 const STATUS_KEY: Record<Status, Key> = { inside: "sp.inside", unknown: "sp.unknown", outside: "sp.outside" };
 
 /** Un bloc par TRAVERSÉE d'espace (un espace traversé deux fois donne deux blocs), de son entrée à sa sortie. */
-function Profile(p: { hits: RouteHit[]; route: RouteRecord; prefs: UnitPrefs; T: (k: Key) => string; zx: number; zy: number; cursorM: number | null; aircraftM: number | null; onCursor: (d: number | null) => void; showOutside: boolean }) {
+function Profile(p: { hits: RouteHit[]; route: RouteRecord; prefs: UnitPrefs; T: (k: Key) => string; zx: number; zy: number; cursorM: number | null; aircraftM: number | null; onCursor: (d: number | null, how?: "go" | "soft") => void; showOutside: boolean }) {
   const { hits, prefs, T } = p;
   const pts = routeProfilePoints(p.route.points);
   const total = pts[pts.length - 1]?.d ?? 0;
@@ -68,7 +68,7 @@ function Profile(p: { hits: RouteHit[]; route: RouteRecord; prefs: UnitPrefs; T:
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width === 0 || total === 0) return;
     const d = ((((e.clientX - r.left) / r.width) * W - L) / pw) * total;
-    p.onCursor(Math.min(total, Math.max(0, d)));
+    p.onCursor(Math.min(total, Math.max(0, d)), e.type === "pointerdown" || e.buttons > 0 || e.pointerType !== "mouse" ? "go" : "soft");
   };
   const cur = p.cursorM;
   return (
@@ -124,7 +124,7 @@ function Profile(p: { hits: RouteHit[]; route: RouteRecord; prefs: UnitPrefs; T:
   );
 }
 
-function Card(p: { showStatus: boolean; hit: RouteHit; prefs: UnitPrefs; nowMs: number; minutes: number | null; T: (k: Key) => string }) {
+function Card(p: { at: boolean; onGo: () => void; showStatus: boolean; hit: RouteHit; prefs: UnitPrefs; nowMs: number; minutes: number | null; T: (k: Key) => string }) {
   const { hit: h, prefs, T } = p;
   const a: Airspace = h.airspace;
   /** Distances arrondies à l'unité, sauf quand l'entrée et la sortie tomberaient sur le même nombre. */
@@ -138,7 +138,7 @@ function Card(p: { showStatus: boolean; hit: RouteHit; prefs: UnitPrefs; nowMs: 
   const f0 = a.frequencies[0];
   const status = h.vertical as Status;
   return (
-    <div className={`sp-card ${status}`}>
+    <button type="button" className={`sp-card ${status}${p.at ? " at" : ""}`} onClick={p.onGo} aria-current={p.at || undefined}>
       <div className="sp-ct">
         <b>{a.name}</b>
         <span className="sp-big">{a.lower.label} → {a.upper.label}</span>
@@ -153,7 +153,7 @@ function Card(p: { showStatus: boolean; hit: RouteHit; prefs: UnitPrefs; nowMs: 
       </div>
       {f0 && <div className="sp-cf"><span>{T("sp.freq")}</span> <b className="mono">{f0.mhz}</b> {f0.name}</div>}
       {(a.byNotam || a.onRequest) && <div className="sp-cf warn">{T("navasp.activation")}</div>}
-    </div>
+    </button>
   );
 }
 
@@ -169,7 +169,7 @@ export function SpacesTab(p: {
   exportedAtMs: number | null;
   /** Curseur partagé avec la carte : distance le long de la route (m), ou null. */
   cursorM: number | null;
-  onCursor: (d: number | null) => void;
+  onCursor: (d: number | null, how?: "go" | "soft") => void;
   /** Position de l'avion projetée sur la route (m), ou null. */
   aircraftM: number | null;
   /** Ouvre la liste des points pour saisir les altitudes manquantes. */
@@ -220,6 +220,11 @@ export function SpacesTab(p: {
         ? <Answer level="caution" title={T("sp.altIncomplete")} action={fill}>{why}</Answer>
         : <Answer level="ok" title={T("sp.clear")}>{n("sp.clearSub", hits.length)}</Answer>;
   const mixed = nIn > 0 && nUnk > 0;
+  /** Carte d'espace : surlignée quand le curseur est dedans ; un appui y amène la carte et la coupe. */
+  const cardNav = (h: RouteHit) => ({
+    at: p.cursorM !== null && h.segments.some((s) => p.cursorM! >= s.entry && p.cursorM! <= s.exit),
+    onGo: () => { const s = h.segments[0]; if (s) p.onCursor((s.entry + s.exit) / 2, "go"); },
+  });
   return (
     <div className="sp-page">
       {hits.length === 0 ? (
@@ -254,11 +259,11 @@ export function SpacesTab(p: {
           </section>
           <section className="sp-sec">
             {rel.length > 0 && <h3>{T("sp.topDown")}</h3>}
-            <div className="sp-list">{rel.map((h) => <Card showStatus={mixed} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
+            <div className="sp-list">{rel.map((h) => <Card {...cardNav(h)} showStatus={mixed} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
             {out.length > 0 && (
               <details className="sp-fold">
                 <summary>{out.length} {T("navasp.outsideGroup")}</summary>
-                <div className="sp-list">{out.map((h) => <Card showStatus={false} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
+                <div className="sp-list">{out.map((h) => <Card {...cardNav(h)} showStatus={false} key={h.airspace.id} hit={h} prefs={p.prefs} nowMs={p.nowMs} minutes={minutes(h)} T={T} />)}</div>
               </details>
             )}
           </section>

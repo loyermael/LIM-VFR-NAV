@@ -106,6 +106,10 @@ export interface MapViewProps {
   onHover?: (h: { lat: number; lon: number; metersPerPixel: number } | null) => void;
   /** Repère posé sur la route par l'onglet Espaces (curseur du profil), ou null. */
   cursor?: { lat: number; lon: number } | null;
+  /** Carte déplacée par le pilote : centre et rayon (m) dans lequel chercher la route (onglet Espaces : le centre pilote le curseur). */
+  onCenter?: (c: { lat: number; lon: number; radiusM: number }) => void;
+  /** Aller à un point (curseur de la coupe) ; `soft` : seulement s'il est hors de l'écran. */
+  panTo?: { lat: number; lon: number; soft: boolean; n: number } | null;
 }
 
 /** Couleurs lues dans les jetons CSS (aucune couleur en dur) : à relire à chaque changement de thème. */
@@ -523,7 +527,13 @@ export function MapView(props: MapViewProps) {
       if ((e as { originalEvent?: unknown }).originalEvent) targetZoom.current = m.getZoom();
     });
 
-    m.on("mousemove", (e) => latest.current.onHover?.({ lat: e.lngLat.lat, lon: e.lngLat.lng, metersPerPixel: metersPerPixel(e.lngLat.lat, m.getZoom()) }));
+    m.on("move", (e) => {
+      if (!(e as { originalEvent?: unknown }).originalEvent || !latest.current.onCenter) return;
+      const c = m.getCenter(), cv = m.getCanvas();
+      const px = Math.max(70, Math.min(cv.clientWidth, cv.clientHeight) * 0.25);
+      latest.current.onCenter({ lat: c.lat, lon: c.lng, radiusM: px * metersPerPixel(c.lat, m.getZoom()) });
+    });
+    m.on("mousemove", (e) => !(e.originalEvent as MouseEvent).buttons && latest.current.onHover?.({ lat: e.lngLat.lat, lon: e.lngLat.lng, metersPerPixel: metersPerPixel(e.lngLat.lat, m.getZoom()) }));
     m.getCanvas().addEventListener("mouseleave", () => latest.current.onHover?.(null));
 
     const riding = () => { const p = latest.current; return p.follow && p.fix !== null && !p.editMode; };
@@ -884,7 +894,9 @@ export function MapView(props: MapViewProps) {
     const b = new maplibregl.LngLatBounds();
     route.points.forEach((p) => b.extend([p.position.lon, p.position.lat]));
     // Marges plus grandes en haut et à gauche : bannière, pastille GPS et boutons de la carte s'y trouvent.
-    m.fitBounds(b, { padding: { top: 110, bottom: 70, left: 100, right: 70 }, maxZoom: 11, duration: motion(600) });
+    // Petite carte (onglet Espaces sur téléphone) : marges réduites à proportion, sinon il ne reste plus de place pour la route.
+    const cv = m.getCanvas(), k = Math.min(1, cv.clientHeight / 600, cv.clientWidth / 500);
+    m.fitBounds(b, { padding: { top: 110 * k, bottom: 70 * k, left: 100 * k, right: 70 * k }, maxZoom: 11, duration: motion(600) });
   }, [props.fitRequest.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Espaces aériens et terrains : données posées une fois, filtres (groupe, plafond, visibilité) appliqués sans recharger. */
@@ -1545,6 +1557,15 @@ export function MapView(props: MapViewProps) {
       cursorMarker.current = new maplibregl.Marker({ element: div }).setLngLat([c.lon, c.lat]).addTo(m);
     } else cursorMarker.current.setLngLat([c.lon, c.lat]);
   }, [props.cursor?.lat, props.cursor?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const m = map.current, t = props.panTo;
+    if (!m || !t) return;
+    if (t.soft) {
+      const q = m.project([t.lon, t.lat]), cv = m.getCanvas();
+      if (q.x > 40 && q.y > 40 && q.x < cv.clientWidth - 40 && q.y < cv.clientHeight - 40) return;
+    }
+    m.easeTo({ center: [t.lon, t.lat], duration: motion(t.soft ? 400 : 150) });
+  }, [props.panTo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Nord en haut / Route en haut : le bouton agit aussi quand la carte ne suit pas l'avion (sans suivi, seule la rotation change).
   useEffect(() => {

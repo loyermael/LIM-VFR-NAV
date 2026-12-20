@@ -196,8 +196,6 @@ table.navlog tfoot td:first-child { text-align: left; }
   .cell:first-child, button.cell:first-child { border-left: 0; }
   .cell .value { font-size: var(--fs-40); }
   .toolbar { justify-content: flex-start; }
-  /* Sur ordinateur le panneau de route a sa propre barre de retour : inutile */
-  .stage.split .screen-head button { display: none; }
   .stage.split .tabs { position: sticky; }
   .sheet { max-width: 720px; margin-left: auto; }
   .navscreen { max-width: none; }
@@ -1664,6 +1662,34 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 /* Échelle en milles nautiques. */
 .map .maplibregl-ctrl-bottom-right { position: absolute; z-index: 1; right: calc(var(--sp-3) + env(safe-area-inset-right)); bottom: var(--sp-2); pointer-events: none; }
 .map .maplibregl-ctrl-scale { padding: 0 var(--sp-1); background: color-mix(in srgb, var(--field) 80%, transparent); border: 2px solid var(--ink); border-top: 0; color: var(--ink); font-family: var(--font-mono); font-size: var(--fs-12); font-weight: 600; text-transform: uppercase; box-sizing: border-box; }
-.stage.split .map .maplibregl-ctrl-bottom-right { right: calc(600px + var(--sp-3)); }
 .stage:has(> .sheet) .map .maplibregl-ctrl-bottom-right { display: none; }
 @media (max-height: 500px) { .stage:has(.fprofile) .map .maplibregl-ctrl-bottom-right { display: none; } }
+
+/* ===== Page Route : plein écran, sauf Espaces (carte et coupe reliées) ===== */
+.stage.vsplit .map { bottom: 58%; }
+.stage.vsplit .screen { top: 42%; border-top: var(--rule-heavy); }
+@media (orientation: landscape) and (max-width: 1099px) {
+  .stage.vsplit .map { bottom: 0; right: 50%; }
+  .stage.vsplit .screen { top: 0; left: 50%; border-top: 0; border-left: var(--rule-heavy); }
+}
+.mapcross { position: absolute; z-index: 2; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none;
+  background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
+  -webkit-mask: radial-gradient(circle, transparent 5px, #000 6px); mask: radial-gradient(circle, transparent 5px, #000 6px); filter: drop-shadow(0 0 1px var(--paper)); }
+@media (min-width: 1100px) { .stage.split .mapcross { left: calc((100% - 600px) / 2); } }
+.stage.vsplit .mapcross { top: 21%; }
+@media (orientation: landscape) and (max-width: 1099px) { .stage.vsplit .mapcross { top: 50%; left: 25%; } }
+.stage.vsplit .farmsg, .stage.vsplit .mapsay { display: none; }
+button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.sp-card.at { outline: 3px solid var(--ink); outline-offset: -3px; background: var(--paper-2); }
+.stage.vsplit .routechip-wrap { display: none; }
+/* Espaces à côté de la carte : la coupe d'abord, puis le bilan et la liste. */
+.stage.split .sp-page > * { order: 3; }
+.stage.split .sp-page > .sp-sec:first-of-type { order: 1; }
+.stage.split .sp-page > .answer { order: 2; }
+/* Téléphone et tablette : les règles « panneau de 600 px à droite » ne valent pas ; la carte occupe le haut (ou la moitié gauche couchée). */
+.stage.vsplit { --mapw: 100%; }
+@media (orientation: landscape) and (max-width: 1099px) { .stage.vsplit { --mapw: 50%; } }
+.stage.vsplit .layersbtn { right: calc(100% - var(--mapw) + var(--sp-3) + env(safe-area-inset-right)); }
+.stage.vsplit .banner, .stage.vsplit .mapmsg { left: calc(var(--sp-3) + env(safe-area-inset-left)); transform: none; max-width: calc(var(--mapw) - var(--h-control) - 3 * var(--sp-3)); }
+.stage.vsplit .maphint { left: calc(var(--mapw) / 2); }
+.stage.vsplit .maptop { right: calc(100% - var(--mapw) + var(--sp-3) + var(--h-control) + var(--sp-2)); }
