@@ -450,6 +450,7 @@ export function MapView(props: MapViewProps) {
       style: baseStyle(tk.paper),
       center: [2.35, 46.6], // centre de vue initial sur la France, pas une donnée aéronautique
       zoom: 5,
+      clickTolerance: 8, // une souris qui glisse de quelques pixels pendant l'appui reste un clic (3 px par défaut : l'appui sur un terrain se perdait)
       doubleClickZoom: false, // le double-tap ouvre les détails ; le zoom passe par le pincement et les boutons + / −
       attributionControl: false, // crédits : MapCredit au démarrage, puis Calques › Sources des cartes
     });

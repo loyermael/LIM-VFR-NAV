@@ -593,7 +593,8 @@ button.icon-only.btn-prep { min-width: var(--h-prep); }
 .maptop { position: absolute; z-index: 2; top: var(--sp-3); left: calc(var(--sp-3) + env(safe-area-inset-left)); right: calc(var(--sp-3) + var(--h-control) + var(--sp-2) + env(safe-area-inset-right)); display: flex; align-items: flex-start; gap: var(--sp-2); pointer-events: none; min-width: 0; }
 .maptop > * { pointer-events: auto; }
 .maptop .gps-chip { position: static; flex: none; }
-.maptop .routechip-wrap { position: static; flex: 1 1 0; min-width: 0; }
+/* La rangée est large mais invisible : elle laisse passer les clics vers la carte, seul le bouton les prend. */
+.maptop .routechip-wrap { position: static; flex: 1 1 0; min-width: 0; pointer-events: none; }
 
 /* Liste des routes : le bouton de la route active (« Désactiver ») est jaune comme « Activer » ; les deux ont la même taille. */
 .route-actions > button:first-child { width: 136px; min-height: var(--h-touch); justify-content: center; padding: 0 var(--sp-2); }
@@ -1373,11 +1374,18 @@ button[aria-pressed='true'] .muted, button[aria-current='page'] .muted { color: 
   .stage:not(.split) .banner { left: calc(var(--sp-3) + env(safe-area-inset-left)); transform: none; top: calc(var(--sp-3) + 36px + var(--sp-3)); max-width: calc(100% - var(--h-control) - 3 * var(--sp-3)); text-align: left; }
 }
 .directsheet .dirsearch { font-size: var(--fs-16); }
+/* Tablette et ordinateur : toujours à droite de la colonne de boutons, qu'elle recouvrait sur un écran peu haut. */
+@media (min-width: 601px) {
+  .stage:not(.split) .banner.gpsmsg { left: calc(2 * var(--sp-3) + var(--h-control) + env(safe-area-inset-left)); max-width: calc(100% - 2 * var(--h-control) - 4 * var(--sp-3)); }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .stage:not(.split) .banner { left: calc(2 * var(--sp-3) + var(--h-control) + env(safe-area-inset-left)); max-width: calc(100% - 2 * var(--h-control) - 4 * var(--sp-3)); }
+}
 /* Peu de hauteur (téléphone court ou panneau ouvert) : la bannière se range à droite de la colonne, qui se resserre. */
 .stage.lifted:not(.split) .banner { left: calc(2 * var(--sp-3) + var(--h-control) + env(safe-area-inset-left)); max-width: calc(100% - 2 * var(--h-control) - 4 * var(--sp-3)); }
 /* Carte et panneau Route côte à côte : la bannière reste dans la partie visible, hors de la colonne de droite. */
 .stage.split .banner { left: calc(2 * var(--sp-3) + var(--h-control)); transform: none; text-align: left; top: calc(var(--sp-3) + 36px + var(--sp-3)); max-width: calc(100% - 600px - 2 * var(--h-control) - 4 * var(--sp-3)); }
-@media (max-width: 600px) and (max-height: 720px) {
+@media (max-width: 600px) and (max-height: 790px) {
   .mapctl button { width: var(--h-prep); min-height: var(--h-prep); }
   .stage:not(.split) .banner { left: calc(2 * var(--sp-3) + var(--h-prep) + env(safe-area-inset-left)); max-width: calc(100% - var(--h-prep) - var(--h-control) - 4 * var(--sp-3)); }
 }
