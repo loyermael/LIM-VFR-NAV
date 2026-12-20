@@ -51,6 +51,10 @@ const dict = {
     "warning.body":
       "L!M VFR Nav est une aide à la navigation. Ce n'est pas un moyen de navigation primaire. Les données peuvent être absentes, périmées ou erronées. Le pilote reste seul responsable de la sécurité du vol et doit utiliser les cartes et documents officiels à jour.",
     "warning.accept": "J'ai compris",
+    "warning.never": "Ne plus afficher",
+    "set.warning": "Écran d'accueil",
+    "set.warning.show": "Afficher",
+    "set.warning.hide": "Masquer",
     "lang.switch": "English",
     "theme.day": "Jour",
     "theme.night": "Nuit",
@@ -1056,6 +1060,10 @@ const dict = {
     "warning.body":
       "L!M VFR Nav is a navigation aid. It is not a primary means of navigation. Data may be missing, outdated or wrong. The pilot remains solely responsible for flight safety and must use current official charts and documents.",
     "warning.accept": "I understand",
+    "warning.never": "Don't show again",
+    "set.warning": "Start screen",
+    "set.warning.show": "Show",
+    "set.warning.hide": "Hide",
     "lang.switch": "Français",
     "theme.day": "Day",
     "theme.night": "Night",

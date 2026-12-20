@@ -97,7 +97,7 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **La réponse en haut** : Espaces, NOTAM, Météo, Carburant et Log commencent par un bloc `Answer` (icône, phrase en gros, une ligne, au plus une action).
 - **Jamais de fausse bonne nouvelle** : le vert seulement si tout est vérifié. Altitude manquante → « à vérifier » ou « à compléter » ; rien d'importé → « Aucun NOTAM importé » ; import sans NOTAM pour un terrain → « aucun dans l'import » ; METAR de plus de 90 min ou sans catégorie → pas de vert. La météo annonce le pire (TEMPO et PROB du TAF compris), jamais « VFR sur toute la route ».
 - **Explications derrière un ⓘ** (`InfoTip`, bouton de 44 px). Une mise en garde importante garde aussi une trace hors du ⓘ.
-- **Source officielle** : une seule ligne en bas (`Source`), avec le lien. L'avertissement de démarrage ne change pas.
+- **Source officielle** : une seule ligne en bas (`Source`), avec le lien. L'avertissement de démarrage a un bouton « Ne plus afficher » ; son texte reste dans Réglages › Affichage.
 - **Casse normale** pour les boutons, les titres et les noms. Capitales seulement pour les petits titres de section, les étiquettes et les en-têtes de tableau.
 - **Chasse fixe** pour les valeurs, codes, fréquences et heures. Les phrases : Plex Sans, 14 px au moins.
 - **Points de la route** (`PointList`) : poignée à glisser (ou flèches du clavier), nom sur toute la place, une colonne « Alt. », le reste dans « … ».

@@ -1,3 +1,4 @@
+import { WARNING_KEY } from "./warningPref";
 import { tx, type StoreName } from "./db";
 
 /**
@@ -21,8 +22,8 @@ export function buildBackup(stores: Record<BackupStore, readonly { id: string }[
   return { format: BACKUP_FORMAT, version: 1, createdAt: now, stores, local };
 }
 
-/** Clés d'accès : elles restent sur l'appareil, jamais dans un fichier exporté. */
-export const isSecretKey = (k: string): boolean => k === "lim.notam.apiKey";
+/** Clé d'accès et choix propre à l'appareil (avertissement masqué) : jamais dans un fichier exporté. */
+export const isSecretKey = (k: string): boolean => k === "lim.notam.apiKey" || k === WARNING_KEY;
 
 export class BackupError extends Error {}
 

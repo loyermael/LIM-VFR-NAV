@@ -44,6 +44,7 @@ import { AircraftTab, BalanceTab, FuelTab } from "./AircraftScreens";
 import { useAircraft } from "./aircraftStore";
 import { computeFuelSheet } from "./fuel";
 import { SpacesTab } from "./SpacesTab";
+import { loadWarningHidden, saveWarningHidden } from "./warningPref";
 import { FlightProfile } from "./FlightProfile";
 import { requestPersistence } from "./opfs";
 import { DATA_APPLIED_EVENT, startAutoSync } from "./syncAuto";
@@ -161,8 +162,10 @@ export function App() {
   /** Les huit boutons ne tiennent pas (tablette en portrait, téléphone couché) : bibliothèque et réglages dans « Plus ». */
   const narrow = useMedia("(min-width: 601px) and (max-width: 1020px)");
   const [moreOpen, setMoreOpen] = useState(false);
-  // L'avertissement est volontairement redemandé à chaque lancement (jamais mémorisé).
-  const [accepted, setAccepted] = useState(false);
+  // L'avertissement est redemandé à chaque lancement, sauf si l'utilisateur a choisi « Ne plus afficher » (réversible dans Réglages › Affichage).
+  const [warningHidden, setWarningHiddenState] = useState(loadWarningHidden);
+  const setWarningHidden = (v: boolean) => { setWarningHiddenState(v); saveWarningHidden(v); };
+  const [accepted, setAccepted] = useState(warningHidden);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [screen, setScreen] = useState<Screen>("map");
   const [barSet, setBarSet] = useState<BarSet>(loadBarSet);
@@ -171,7 +174,7 @@ export function App() {
   const barSwiped = useRef(false);
   const [soonTitle, setSoonTitle] = useState<Key>("soon");
   const [tab, setTab] = useState(0);
-  // Mode simulation : jamais mémorisé (comme l'avertissement), pour ne pas rester actif lors d'un vrai vol.
+  // Mode simulation : jamais mémorisé pour ne pas rester actif lors d'un vrai vol.
   const [sim, setSim] = useState<null | "sim" | "loss">(simMode);
   const [simSpeed, setSimSpeed] = useState(1);
   const simSpeedRef = useRef(1);
@@ -1234,6 +1237,7 @@ export function App() {
         <Button role="primary" onClick={() => setAccepted(true)}>
           {T("warning.accept")}
         </Button>
+        <button onClick={() => { setWarningHidden(true); setAccepted(true); }}>{T("warning.never")}</button>
         <button onClick={toggleLang}>{T("lang.switch")}</button>
       </main>
     );
@@ -1807,6 +1811,14 @@ export function App() {
                   </div>
                 </div>
                 <p className="muted small">{T("fp.setHelp")}</p>
+                <div className="unit-row" role="group" aria-label={T("set.warning")}>
+                  <div className="unit-name">{T("set.warning")}</div>
+                  <div className="choices">
+                    <button aria-pressed={!warningHidden} onClick={() => setWarningHidden(false)}>{T("set.warning.show")}</button>
+                    <button aria-pressed={warningHidden} onClick={() => setWarningHidden(true)}>{T("set.warning.hide")}</button>
+                  </div>
+                </div>
+                <p className="muted small">{T("warning.body")}</p>
                   </>
                 )}
                 {tab === 1 && (

@@ -9,7 +9,7 @@ Ancien essai (Flutter) : `..\L!M VFR Nav` — abandonné, on repart de zéro, ne
 ## Règles non négociables
 1. **Hors-ligne d'abord** : aucune fonction de vol ne dépend du réseau. Le réseau sert à préparer et à mettre à jour.
 2. **Aucune donnée aéronautique en dur** : tout vient d'une source datée (AIRAC, date de validité, URL, licence) enregistrée avec la donnée.
-3. **Avertissement au lancement** : aide à la navigation, jamais un moyen primaire. Message à accepter à chaque lancement.
+3. **Avertissement au lancement** : aide à la navigation, jamais un moyen primaire. Message à accepter à chaque lancement, sauf si l'utilisateur touche « Ne plus afficher » (choix propre à l'appareil, réversible dans Réglages › Affichage, où le texte reste lisible).
 4. **Cockpit** : cibles tactiles ≥ 56 pt, contraste fort (lisible au soleil), pas de geste fin, utilisable avec gants et en turbulence. Modes jour/nuit.
 5. **Français + anglais** : toute chaîne passe par i18n (clés), jamais de texte en dur dans les composants.
 6. **GPL** : on a étudié enroute (GPL-3) pour les idées uniquement. **Ne jamais copier de code d'enroute** sans accord explicite de l'utilisateur.
