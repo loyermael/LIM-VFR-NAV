@@ -3,8 +3,8 @@
  * Chaque espace et chaque terrain porte le premier niveau où il s'affiche. Les espaces traversés par la route restent à toutes les échelles.
  * Seul le dessin change : les alertes et la fiche du double appui travaillent toujours sur tous les espaces.
  */
-import { flightLevelToMeters, type Airfield, type Airspace } from "@lim/core";
-import { airspaceStyle, floorMeters } from "./aeroGeo";
+import type { Airfield, Airspace } from "@lim/core";
+import { airspaceStyle } from "./aeroGeo";
 
 export type DetailLevel = 0 | 1 | 2;
 export const REGION_ZOOM = 6.4;
@@ -32,19 +32,6 @@ export function airfieldLevel(a: Pick<Airfield, "icao" | "runways">): DetailLeve
 }
 
 export interface MapArea { readonly west: number; readonly south: number; readonly east: number; readonly north: number }
-
-/** Nombre d'espaces non dessinés dans la partie visible de la carte, parmi ceux que l'utilisateur a demandé à voir. */
-export function hiddenCount(spaces: readonly Airspace[], level: DetailLevel, keep: ReadonlySet<string>, view: MapArea, ceilingFL: number): number {
-  if (level === 2) return 0;
-  const top = flightLevelToMeters(ceilingFL);
-  let n = 0;
-  for (const a of spaces) {
-    if (a.bbox.east < view.west || a.bbox.west > view.east || a.bbox.north < view.south || a.bbox.south > view.north) continue;
-    if (keep.has(a.id) || floorMeters(a) >= top || airspaceLevel(a) <= level) continue;
-    n++;
-  }
-  return n;
-}
 
 const LIGHT_KEY = "lim.mapLight.v1";
 const HINT_KEY = "lim.mapHint.v1";

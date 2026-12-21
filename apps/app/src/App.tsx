@@ -64,10 +64,11 @@ import { decodeZmin, loadLogForm, migrateZmin, parseZmin, saveLogForm, vpKey, zm
 import { deleteOverlay, loadOverlays, readOverlayFile, saveOverlay, type Overlay } from "./overlays";
 import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSource } from "./positionSource";
 import { ChronoSheet } from "./ChronoSheet";
-import { hiddenCount, loadHintSeen, loadMapLight, saveHintSeen, saveMapLight, type DetailLevel, type MapArea } from "./declutter";
+import { loadHintSeen, loadMapLight, saveHintSeen, saveMapLight, type DetailLevel, type MapArea } from "./declutter";
 import { MapHint } from "./MapHint";
 import { InstallSteps } from "./InstallScreen";
-import { installableDevice } from "./install";
+import { installDevice, installableDevice } from "./install";
+import { askPosition, useGeoPermission } from "./geoPermission";
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
@@ -167,6 +168,11 @@ function useMedia(query: string): boolean {
 const PHONE = "(max-width: 600px)";
 /** Téléphone couché : instruments en colonne à droite, bibliothèque et réglages dans « Plus ». Même condition que dans styles.css. */
 /** Écran tactile : le mode d'emploi parle de doigts, sinon de souris. */
+/** Où réautoriser la position, selon l'appareil. */
+const GPS_HELP: readonly Key[] = (() => {
+  const d = installDevice(navigator.userAgent, navigator.maxTouchPoints);
+  return d === "ios" ? ["gps.ios1", "gps.ios2", "gps.ios3"] : d === "android" ? ["gps.and1", "gps.and2", "gps.and3"] : ["gps.pc1", "gps.pc2"];
+})();
 /** Téléphone ou tablette où l'app n'est pas encore installée. */
 const INSTALL_DEVICE = installableDevice();
 const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -293,6 +299,14 @@ export function App() {
   const tafSet = useMemo(() => mergeTafs(wxParts, wxClock), [wxParts, wxClock]);
   const sigmetSet = useMemo(() => newestSigmets(wxParts), [wxParts]);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  /** Position refusée au site : le GPS ne repart qu'en étant relancé (`gpsTry`). */
+  const [gpsDenied, setGpsDenied] = useState(false);
+  const [gpsTry, setGpsTry] = useState(0);
+  const [gpsHelp, setGpsHelp] = useState(false);
+  const geo = useGeoPermission();
+  const restartGps = () => { setGpsDenied(false); setGpsError(null); setGpsHelp(false); setGpsTry((n) => n + 1); };
+  const activateGps = () => void askPosition().then((ok) => { if (ok) restartGps(); else { setGpsDenied(true); setGpsHelp(true); } });
+  useEffect(() => { if (geo.state === "granted" && gpsDenied) restartGps(); }, [geo]); // une seule relance par changement ou retour dans l'app
   const [geoid, setGeoid] = useState<Geoid | null>(null);
   const [follow, setFollow] = useState(true);
   const [orientation, setOrientation] = useState<Orientation>("north");
@@ -829,8 +843,9 @@ export function App() {
       (f) => {
         setFix(f);
         setGpsError(null);
+        setGpsDenied(false);
       },
-      (m) => setGpsError(m),
+      (m, denied) => { setGpsError(m); setGpsDenied(denied); },
     );
     const tick = setInterval(() => setNow(Date.now()), 1000);
     let lock: WakeLockSentinel | null = null;
@@ -846,7 +861,7 @@ export function App() {
       document.removeEventListener("visibilitychange", onVisible);
       void lock?.release();
     };
-  }, [accepted, gpsAltRef, extOwn, sim, simRouteKey]);
+  }, [accepted, gpsAltRef, extOwn, sim, simRouteKey, gpsTry]);
 
   const status = gpsStatus(fix, now);
   const targetPoint = adhoc ? { name: adhoc.name, position: adhoc.position } : activeRoute && targetIndex !== null ? (activeRoute.points[targetIndex] ?? null) : null;
@@ -1137,10 +1152,6 @@ export function App() {
   const routeSpaceIds = useMemo(
     () => (mapFar && route && route.points.length >= 2 ? airspacesAlongRoute(route, visibleAirspaces.filter((x) => x.type !== 33 && x.type !== 10 && !isDroneZone(x))).map((h) => h.airspace.id) : []),
     [mapFar, route, visibleAirspaces],
-  );
-  const mapHidden = useMemo(
-    () => (mapFar && showAsp && mapView ? hiddenCount(visibleAirspaces, mapView.level, new Set(routeSpaceIds), mapView.area, ceiling) : 0),
-    [mapFar, showAsp, mapView, visibleAirspaces, routeSpaceIds, ceiling],
   );
   /** Curseur de l'onglet Espaces : distance le long de la route (m), partagée entre le profil et la carte (survol dans les deux sens). */
   const [cursorM, setCursorMState] = useState<number | null>(null);
@@ -1445,7 +1456,7 @@ export function App() {
   type Sev = "alert" | "caution" | "info";
   const dataAge = aspSet ? datasetFreshness(new Date(aspSet.meta.exportedAtMs), new Date(now)) : null;
   const dataOld = dataAge !== null && (dataAge.stale || dataAge.beforeCurrentCycle);
-  const candidates: { text: string; sev: Sev; onClick?: () => void; action?: string; gps?: boolean }[] = [];
+  const candidates: { text: string; sev: Sev; onClick?: () => void; action?: string; icon?: IconName; dismiss?: () => void; gps?: boolean }[] = [];
   const gpsMsg = gpsAck !== status;
   if (cdFired) candidates.push({ text: T("tm.done"), sev: "alert" });
   if (trafficAlert) candidates.push({ text: trafficText(trafficAlert, fv?.trackTrue ?? null, prefs, T("lk.trafficAlert")), sev: "alert" });
@@ -1453,7 +1464,9 @@ export function App() {
   if (link.config.enabled && link.decoder.messages > 0 && linkStream === "lost") candidates.push({ text: T("lk.lostBanner"), sev: "alert" });
   if (fv?.variationOutOfRange) candidates.push({ text: T("mag.expired"), sev: "alert" });
   if (vacMsg) candidates.push({ text: vacMsg.text, sev: vacMsg.alert ? "alert" : "info", onClick: () => setBanner(null) });
-  if (gpsMsg && gpsError && !fix) candidates.push({ text: T("gps.error"), sev: "caution", gps: true });
+  const gpsBlocked = !fix && !extOwn && sim === null && (gpsDenied || (geo.state === "prompt" && !gpsError));
+  if (gpsMsg && gpsBlocked) candidates.push({ text: T("gps.ask"), action: T("gps.askBtn"), icon: "locate-fixed", sev: "caution", onClick: activateGps, dismiss: () => setGpsAck(status) });
+  else if (gpsMsg && gpsError && !fix) candidates.push({ text: T("gps.error"), sev: "caution", gps: true });
   if (gpsMsg && (status === "stale" || status === "poor")) candidates.push({ text: T("gps.stale"), sev: "caution", gps: true });
   if (dataOld && dataAge) candidates.push({ text: `${T("data.oldBanner")} (${dataAge.ageDays} ${T("data.days")})`, sev: "caution", onClick: () => open("data") });
   if (aspAhead) {
@@ -1465,7 +1478,7 @@ export function App() {
       sev: aspAhead.seconds <= 120 ? "alert" : "caution",
     });
   }
-  if (gpsMsg && status === "none") candidates.push({ text: T("gps.waiting"), sev: "info", gps: true });
+  if (gpsMsg && status === "none" && !gpsBlocked && !gpsError) candidates.push({ text: T("gps.waiting"), sev: "info", gps: true });
   if (pack.baseUrl && pack.installed.countries.length === 0) candidates.push({ text: T("dp.choose"), action: T("dp.chooseBtn"), sev: "info", onClick: () => open("data") });
   const rank: Record<Sev, number> = { alert: 0, caution: 1, info: 2 };
   const ordered = candidates.map((c, i) => ({ c, i })).sort((x, y) => rank[x.c.sev] - rank[y.c.sev] || x.i - y.i).map((x) => x.c);
@@ -1679,11 +1692,22 @@ export function App() {
             </div>
           </aside>
         )}
-        {mapActive && banner?.action && (
+        {mapActive && banner?.action && !(gpsHelp && banner.icon) && (
           <div className="mapmsg" role="status">
             <p>{banner.text}{banner.more > 0 && <span className="banner-more">+{banner.more}</span>}</p>
-            <Button role="primary" size="prep" icon="download" onClick={banner.onClick}>{banner.action}</Button>
+            <Button role="primary" size="flight" icon={banner.icon ?? "download"} onClick={banner.onClick}>{banner.action}</Button>
+            {banner.dismiss && <Button onClick={banner.dismiss}>{T("gps.without")}</Button>}
           </div>
+        )}
+        {gpsHelp && (
+          <aside className="sheet dupsheet" role="alertdialog" aria-label={T("gps.help")}>
+            <h2>{T("gps.help")}</h2>
+            <ol className="inst-steps">{GPS_HELP.map((k) => <li key={k}>{T(k)}</li>)}</ol>
+            <div className="choices">
+              <Button role="primary" size="flight" icon="locate-fixed" onClick={activateGps}>{T("gps.retry")}</Button>
+              <Button size="flight" onClick={() => setGpsHelp(false)}>{T("close")}</Button>
+            </div>
+          </aside>
         )}
         {banner && !banner.action && !banner.gps && (
           <div className={`banner ${banner.sev}`} role={banner.onClick ? "button" : banner.alert ? "alert" : "status"} tabIndex={banner.onClick ? 0 : undefined} onClick={banner.onClick} onKeyDown={(e) => e.key === "Enter" && banner.onClick?.()} style={banner.onClick ? { cursor: "pointer" } : undefined}>
@@ -1708,7 +1732,6 @@ export function App() {
               {!follow && fix && <button className="centerbtn keep" title={T("tb.center")} aria-label={T("tb.center")} onClick={() => { setEditMode(false); setFollow(true); }}><Icon name="locate-fixed" size={24} /><span>{T("tb.center")}</span></button>}
             </div>}
             </div>
-            {mapHidden > 0 && <div className="farmsg" role="status">{T("map.hidden").replace("{n}", String(mapHidden))}</div>}
             {mapSay && <div className="mapsay" role="status" key={mapSay.n}>{mapSay.text}</div>}
             {mapHint && <MapHint lang={lang} touch={COARSE} onClose={() => { setMapHint(false); saveHintSeen(); }} />}
           {stripVisible && route && (

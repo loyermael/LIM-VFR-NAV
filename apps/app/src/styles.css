@@ -340,6 +340,7 @@ table.navlog tr.now td { font-weight: 700; background: var(--paper-2); }
 .log-ac select.field { text-align: left; font-size: var(--fs-16); }
 
 .dupsheet h2 { margin: 0; }
+.dupsheet .inst-steps { margin: var(--sp-3) 0; }
 
 /* Points de la route : une carte par point (numéro, nom, suppression ; puis altitude et déplacements). */
 
@@ -1646,10 +1647,6 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 .stage:has(.fprofile) .mapctl .centerbtn span { display: none; }
 @media (max-width: 600px) and (max-height: 790px) { .stage:has(.fprofile) .mapctl .centerbtn { width: var(--h-prep); } }
 @media (max-height: 500px) { .stage:has(.fprofile) .mapctl .centerbtn { width: var(--h-prep); } }
-.farmsg { position: absolute; z-index: 1; left: calc(var(--sp-3) + env(safe-area-inset-left)); top: calc(2 * var(--sp-3) + 36px); width: max-content; max-width: calc(100% - var(--h-control) - 3 * var(--sp-3)); padding: var(--sp-1) var(--sp-3); background: var(--field); border: var(--rule-line); font-size: var(--fs-14); text-align: center; pointer-events: none; }
-.stage.split .farmsg { max-width: calc(100% - 600px - var(--h-control) - 3 * var(--sp-3)); }
-.stage:has(> .banner) .farmsg { top: calc(2 * var(--sp-3) + 36px + var(--h-control) + var(--sp-2)); }
-.stage:has(> .sheet) .farmsg, .stage:has(.adview) .farmsg { display: none; }
 .mapsay { position: absolute; z-index: 3; left: 50%; top: 38%; transform: translate(-50%, -50%); padding: var(--sp-2) var(--sp-4); background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: var(--fs-20); font-weight: 600; white-space: nowrap; pointer-events: none; }
 .stage.split .mapsay { left: calc((100% - 600px) / 2); }
 .maphint { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100% - 2 * var(--sp-3))); max-height: calc(100% - 2 * var(--sp-2)); overflow: auto; padding: var(--sp-4); background: var(--field); border: var(--rule-heavy); box-shadow: var(--shadow-pop); }
@@ -1685,7 +1682,7 @@ button:disabled, button.btn-primary:disabled { opacity: 1; background: transpare
 @media (min-width: 1100px) { .stage.split .mapcross { left: calc((100% - 600px) / 2); } }
 .stage.vsplit .mapcross { top: 21%; }
 @media (orientation: landscape) and (max-width: 1099px) { .stage.vsplit .mapcross { top: 50%; left: 25%; } }
-.stage.vsplit .farmsg, .stage.vsplit .mapsay { display: none; }
+.stage.vsplit .mapsay { display: none; }
 button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .sp-card.at { outline: 3px solid var(--ink); outline-offset: -3px; background: var(--paper-2); }
 .stage.vsplit .routechip-wrap { display: none; }

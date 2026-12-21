@@ -2,7 +2,8 @@ import { meters, metersPerSecond, trueDeg, destination, distance, initialBearing
 
 /** Une source de position : GPS de l'appareil, simulateur, plus tard GDL90 ou simulateur de vol. */
 export interface PositionSource {
-  start(onFix: (fix: GpsFix) => void, onError: (message: string) => void): void;
+  /** `denied` : la position est refusée au site (et non un simple manque de signal). */
+  start(onFix: (fix: GpsFix) => void, onError: (message: string, denied: boolean) => void): void;
   stop(): void;
 }
 
@@ -12,9 +13,9 @@ export class DeviceGpsSource implements PositionSource {
 
   constructor(private readonly altitudeReference: "ellipsoid" | "msl") {}
 
-  start(onFix: (fix: GpsFix) => void, onError: (message: string) => void): void {
+  start(onFix: (fix: GpsFix) => void, onError: (message: string, denied: boolean) => void): void {
     if (!("geolocation" in navigator)) {
-      onError("geolocation indisponible");
+      onError("geolocation indisponible", false);
       return;
     }
     this.watchId = navigator.geolocation.watchPosition(
@@ -30,7 +31,7 @@ export class DeviceGpsSource implements PositionSource {
           accuracy: Number.isFinite(c.accuracy) ? meters(c.accuracy) : null,
         });
       },
-      (e) => onError(e.message),
+      (e) => onError(e.message, e.code === e.PERMISSION_DENIED),
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
     );
   }
