@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackError, datasetsToUpdate, parseInstalled, parsePackManifest, sha256Hex, type PackManifest } from "./dataPack";
+import { PackError, datasetsToUpdate, parseInstalled, parsePackManifest, sha256Hex, withoutCountry, type PackManifest } from "./dataPack";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const hash = (s: string) => sha256Hex(enc(s).buffer as ArrayBuffer);
@@ -48,26 +48,49 @@ describe("quels jeux télécharger", () => {
     ] }],
   });
   it("aucun package installé : seules les données vivantes (météo) se téléchargent", () => {
-    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { country: null, datasets: {} }).map((d) => d.id)).toEqual(["weather"]);
+    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { countries: [], datasets: {} }).map((d) => d.slot)).toEqual(["weather"]);
   });
   it("pays choisi, rien d'installé : tout", () => {
-    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { country: "fr", datasets: {} }).map((d) => d.id)).toEqual(["aero", "weather"]);
+    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { countries: ["fr"], datasets: {} }).map((d) => d.slot)).toEqual(["aero", "weather"]);
   });
   it("seulement ce qui est plus récent que l'installé", () => {
-    const inst = { country: "fr", datasets: { aero: { updatedAt: "2026-11-11T01:00:00Z", checkedAt: 1 }, weather: { updatedAt: "2026-11-11T07:00:00Z", checkedAt: 1 } } };
-    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), inst).map((d) => d.id)).toEqual(["weather"]);
-    expect(datasetsToUpdate(m("2026-11-12T01:00:00Z"), inst).map((d) => d.id)).toEqual(["aero", "weather"]);
+    const inst = { countries: ["fr"], datasets: { aero: { updatedAt: "2026-11-11T01:00:00Z", checkedAt: 1 }, weather: { updatedAt: "2026-11-11T07:00:00Z", checkedAt: 1 } } };
+    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), inst).map((d) => d.slot)).toEqual(["weather"]);
+    expect(datasetsToUpdate(m("2026-11-12T01:00:00Z"), inst).map((d) => d.slot)).toEqual(["aero", "weather"]);
   });
   it("package absent du manifeste : traité comme non installé (météo seule)", () => {
-    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { country: "ch", datasets: {} }).map((d) => d.id)).toEqual(["weather"]);
+    expect(datasetsToUpdate(m("2026-11-11T01:00:00Z"), { countries: ["ch"], datasets: {} }).map((d) => d.slot)).toEqual(["weather"]);
   });
 });
 
 describe("état mémorisé", () => {
   it("valeurs valides gardées, le reste écarté", () => {
     expect(parseInstalled({ country: "fr", datasets: { aero: { updatedAt: "2026-11-11T01:00:00Z", checkedAt: 5 }, bad: { updatedAt: "x", checkedAt: 1 }, bad2: 3 } }))
-      .toEqual({ country: "fr", datasets: { aero: { updatedAt: "2026-11-11T01:00:00Z", checkedAt: 5 } } });
-    expect(parseInstalled(null)).toEqual({ country: null, datasets: {} });
-    expect(parseInstalled({ country: "France" }).country).toBeNull();
+      .toEqual({ countries: ["fr"], datasets: { aero: { updatedAt: "2026-11-11T01:00:00Z", checkedAt: 5 } } });
+    expect(parseInstalled(null)).toEqual({ countries: [], datasets: {} });
+    expect(parseInstalled({ country: "France" }).countries).toEqual([]);
+    expect(parseInstalled({ countries: ["fr", "es", "fr", 3, "xx1"], country: "fr", datasets: {} }).countries).toEqual(["fr", "es"]);
+  });
+});
+
+describe("France et Espagne ensemble", () => {
+  const ds = (id: string, live = false) => ({ id, title: id, updatedAt: "2026-12-21T01:00:00Z", maxAgeHours: 24, live, source: "", licence: "", files: [] });
+  const m: PackManifest = { format: "lim-nav-data", version: 1, generatedAt: "", countries: [
+    { code: "fr", name: "France", datasets: [ds("airspaces"), ds("weather", true)] },
+    { code: "es", name: "Espagne", datasets: [ds("airspaces"), ds("weather", true)] },
+  ] };
+  const have = { updatedAt: "2026-12-21T01:00:00Z", checkedAt: 1 };
+  it("un appareil qui a la France et ajoute l'Espagne ne retélécharge pas la France", () => {
+    const old = parseInstalled({ country: "fr", datasets: { airspaces: have, weather: have } });
+    expect(datasetsToUpdate(m, old)).toEqual([]);
+    expect(datasetsToUpdate(m, { ...old, countries: ["fr", "es"] }).map((x) => [x.country, x.slot])).toEqual([["es", "airspaces@es"], ["es", "weather@es"]]);
+  });
+  it("sans pays : la météo de la France seulement", () => {
+    expect(datasetsToUpdate(m, { countries: [], datasets: {} }).map((x) => x.slot)).toEqual(["weather"]);
+  });
+  it("retirer un pays laisse l'autre intact ; la météo française reste", () => {
+    const both = { countries: ["fr", "es"], datasets: { airspaces: have, weather: have, "airspaces@es": have, "weather@es": have } };
+    expect(withoutCountry(both, "es", new Set(["weather"]))).toEqual({ countries: ["fr"], datasets: { airspaces: have, weather: have } });
+    expect(withoutCountry(both, "fr", new Set(["weather"]))).toEqual({ countries: ["es"], datasets: { weather: have, "airspaces@es": have, "weather@es": have } });
   });
 });

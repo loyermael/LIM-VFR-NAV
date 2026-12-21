@@ -4,11 +4,13 @@ Points cotés indicatifs de la carte aéro : sommets du relief (maxima locaux) c
 La carte OACI en porte des centaines issus de la BD de l'IGN ; ici ce sont des maxima locaux du modèle numérique de terrain (précision de quelques dizaines
 de mètres) : ils sont donc INDICATIFS et affichés comme tels. Calcul unique (le relief ne change pas), résultat publié avec le paquet de données.
 
-  python tools/build-spot-heights.py tools/data/fr_spot.json
+  python tools/build-spot-heights.py tools/data/fr_spot.json        (pays lu dans le nom du fichier)
+  python tools/build-spot-heights.py tools/data/es_spot.json
 """
 import io
 import json
 import math
+import os
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +20,12 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 Z = 9
-BBOX = (-5.3, 41.2, 9.8, 51.3)  # ouest, sud, est, nord (France métropolitaine et Corse)
+BOXES = {  # ouest, sud, est, nord
+    "fr": (-5.3, 41.2, 9.8, 51.3),  # France métropolitaine et Corse
+    "es": (-9.5, 35.95, 4.5, 43.9),  # Espagne péninsulaire et Baléares (avec le Portugal ; les doublons avec la France sont retirés par l'appli)
+}
+# Côte africaine dans la boîte espagnole : (ouest, sud, est, nord) à retirer
+SKIP = {"es": [(-0.6, 35.0, 4.5, 37.4)]}
 FT = 3.28084
 
 
@@ -44,6 +51,10 @@ def fetch(xy):
 
 def main():
     out = sys.argv[1]
+    country = os.path.basename(out)[:2]
+    if country not in BOXES:
+        raise SystemExit(f"pays inconnu dans le nom du fichier : {out}")
+    BBOX, skip = BOXES[country], SKIP.get(country, [])
     x0, x1, y0, y1 = tile_x(BBOX[0]), tile_x(BBOX[2]), tile_y(BBOX[3]), tile_y(BBOX[1])
     coords = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
     mosaic = np.full(((y1 - y0 + 1) * 256, (x1 - x0 + 1) * 256), -9999.0, dtype=np.float32)
@@ -63,7 +74,7 @@ def main():
         px, py = x0 * 256 + c + 0.5, y0 * 256 + r + 0.5
         lon = px / n * 360 - 180
         lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * py / n))))
-        if BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]:
+        if BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3] and not any(w <= lon <= e and s <= lat <= n2 for w, s, e, n2 in skip):
             pts.append((round(lon, 4), round(lat, 4), int(round(float(mosaic[r, c]) * FT))))
     json.dump({"format": "lim-nav-spots", "version": 1, "source": "Mapzen / AWS Open Data (Terrarium), maxima locaux : indicatif", "items": pts}, open(out, "w"), separators=(",", ":"))
     print(f"{len(pts)} points cotés -> {out}")

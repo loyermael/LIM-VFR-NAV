@@ -4,6 +4,7 @@ import { ConfirmButton } from "./ui/ConfirmButton";
 import { useState } from "react";
 import { t, type Key, type Lang } from "./i18n";
 import { airacCycleAt } from "@lim/core";
+import { slotId } from "./countrySlots";
 import { applyBaseUrl, type PackCountry, type PackDataset, type PackHook } from "./dataPack";
 
 const mo = (n: number) => (n / 1048576).toFixed(1);
@@ -17,23 +18,32 @@ const ageText = (iso: string, nowMs: number, lang: Lang): string => {
   return lang === "fr" ? `il y a ${Math.round(h / 24)} jours` : `${Math.round(h / 24)} days ago`;
 };
 
+/** Nom du pays dans la langue de l'app ; celui du manifeste (en français) à défaut. */
+export function countryName(c: { readonly code: string; readonly name: string }, lang: Lang): string {
+  try { return new Intl.DisplayNames([lang], { type: "region" }).of(c.code.toUpperCase()) ?? c.name; } catch { return c.name; }
+}
+/** Ce qui existe pour la France mais pas pour ce pays : dit clairement, jamais comblé. */
+const GAPS: Readonly<Record<string, Key>> = { es: "dd.gapsEs" };
+
 /** Une ligne de données : titre, taille, et soit la progression, soit l'état. */
-function Row(p: { lang: Lang; pack: PackHook; ds: PackDataset; nowMs: number; atMs?: number | null }) {
+function Row(p: { lang: Lang; pack: PackHook; country: string; ds: PackDataset; label?: string; nowMs: number; atMs?: number | null }) {
   const T = (k: Key) => t(p.lang, k);
-  const installed = p.pack.installed.datasets[p.ds.id];
+  const slot = slotId(p.ds.id, p.country);
+  const title = p.label ?? p.ds.title;
+  const installed = p.pack.installed.datasets[slot];
   // Le relais peut avoir apporté une météo plus récente que le paquet.
   const have = p.atMs && p.atMs > (installed ? Date.parse(installed.updatedAt) : 0) ? { updatedAt: new Date(p.atMs).toISOString() } : installed;
-  const st = p.pack.status[p.ds.id];
+  const st = p.pack.status[slot];
   const pct = st?.state === "downloading" ? Math.min(100, Math.floor((st.loaded / Math.max(1, st.total)) * 100)) : null;
   return (
     <div className="datarow">
       <div className="datahead">
-        <b>{p.ds.title}</b>
+        <b>{title}</b>
         <span className="mono small nowrap">{mo(sizeOf(p.ds))} {T("dp.mb")}</span>
       </div>
       {st?.state === "downloading" && (
         <>
-          <progress max={100} value={pct ?? 0} aria-label={`${p.ds.title} ${pct} %`} />
+          <progress max={100} value={pct ?? 0} aria-label={`${title} ${pct} %`} />
           <div className="mono small">{pct} % · {mo(st.loaded)} / {mo(st.total)} {T("dp.mb")}</div>
         </>
       )}
@@ -61,46 +71,64 @@ export function packSummary(
   status: PackHook["status"],
   nowMs: number,
 ): { state: "none" | "ok" | "warn" | "busy" | "error"; stale: string[] } {
-  if (!country || installed.country !== country.code) return { state: "none", stale: [] };
+  if (!country || !installed.countries.includes(country.code)) return { state: "none", stale: [] };
   const items = country.datasets.filter((d) => !d.live);
-  if (items.some((d) => status[d.id]?.state === "downloading" || status[d.id]?.state === "installing")) return { state: "busy", stale: [] };
-  if (items.some((d) => status[d.id]?.state === "error")) return { state: "error", stale: items.filter((d) => status[d.id]?.state === "error").map((d) => d.title) };
+  const slot = (d: PackDataset) => slotId(d.id, country.code);
+  if (items.some((d) => status[slot(d)]?.state === "downloading" || status[slot(d)]?.state === "installing")) return { state: "busy", stale: [] };
+  if (items.some((d) => status[slot(d)]?.state === "error")) return { state: "error", stale: items.filter((d) => status[slot(d)]?.state === "error").map((d) => d.title) };
   const stale = items.filter((d) => {
-    const have = installed.datasets[d.id];
+    const have = installed.datasets[slot(d)];
     return !have || (nowMs - Date.parse(have.updatedAt)) / 86_400_000 > STALE_DAYS;
   }).map((d) => d.title);
   return { state: stale.length ? "warn" : "ok", stale };
+}
+
+/** Hors ligne depuis l'ouverture, la liste publiée manque : l'état vient de ce qui est installé (la plus ancienne donnée de pays, hors météo). */
+export function offlineSummary(installed: PackHook["installed"], nowMs: number): { countries: readonly string[]; oldest: string; stale: boolean } | null {
+  const dates = Object.entries(installed.datasets).filter(([slot]) => !slot.startsWith("weather")).map(([, d]) => d.updatedAt).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const oldest = dates[0];
+  return installed.countries.length === 0 || oldest === undefined ? null : { countries: installed.countries, oldest, stale: (nowMs - Date.parse(oldest)) / 86_400_000 > STALE_DAYS };
+}
+
+type Summary = ReturnType<typeof packSummary>;
+/** État de tous les pays installés : le plus préoccupant l'emporte ; les titres portent le nom du pays dès qu'il y en a plusieurs. */
+export function allSummary(each: readonly { readonly name: string; readonly sum: Summary }[]): Summary {
+  const order = ["busy", "error", "warn", "ok"] as const;
+  const state = order.find((s) => each.some((e) => e.sum.state === s)) ?? "none";
+  return { state, stale: each.filter((e) => e.sum.state === state).flatMap((e) => e.sum.stale.map((x) => (each.length > 1 ? `${x} (${e.name})` : x))) };
 }
 
 /**
  * Données : une bande d'état en tête (avec « Tout mettre à jour »), puis chaque pays replié sur une ligne (état, taille, Télécharger ou
  * Mettre à jour) qui se déplie sur le détail de ses données, puis la météo qui se met à jour seule.
  */
-export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: number | null; nowMs: number; onRemovePackage: () => void }) {
+export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: (country: string) => number | null; nowMs: number; onRemovePackage: (country: string) => void }) {
   const T = (k: Key) => t(p.lang, k);
   const k = p.pack;
   const countries: readonly PackCountry[] = k.manifest?.countries ?? [];
-  const live = countries.flatMap((c) => c.datasets).filter((d) => d.live).slice(0, 1);
   const busy = Object.values(k.status).some((s) => s.state === "downloading" || s.state === "installing");
-  const current = countries.find((c) => c.code === k.installed.country) ?? null;
-  const sum = packSummary(current, k.installed, k.status, p.nowMs);
+  const mine = countries.filter((c) => k.installed.countries.includes(c.code));
+  const sum = allSummary(mine.map((c) => ({ name: countryName(c, p.lang), sum: packSummary(c, k.installed, k.status, p.nowMs) })));
+  /** Météo : une ligne par pays installé, sinon celle du premier pays, qui se télécharge même sans pays. */
+  const live = (mine.length > 0 ? mine : countries.slice(0, 1)).flatMap((c) => c.datasets.filter((d) => d.live).map((ds) => ({ c, ds })));
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (code: string) => setOpen((cur) => { const n = new Set(cur); if (n.has(code)) n.delete(code); else n.add(code); return n; });
-  const bandTitle = sum.state === "none" ? T("dd.none") : sum.state === "busy" ? T("dd.busy") : sum.state === "error" ? `${T("dd.error")} : ${sum.stale.join(", ")}`
+  const off = k.manifest ? null : offlineSummary(k.installed, p.nowMs);
+  const bandTitle = off ? `${T("dd.installed")} : ${off.countries.map((code) => countryName({ code, name: code.toUpperCase() }, p.lang)).join(", ")}` : sum.state === "none" ? T("dd.none") : sum.state === "busy" ? T("dd.busy") : sum.state === "error" ? `${T("dd.error")} : ${sum.stale.join(", ")}`
     : sum.state === "warn" ? `${sum.stale.length > 1 ? T("dd.staleN") : T("dd.stale1")} : ${sum.stale.join(", ")}` : T("dd.ok");
   return (
     <div className="ddata">
       {!k.baseUrl && <p className="error" role="alert">{T("dp.noServer")}</p>}
 
-      <div className={`dd-band ${sum.state === "ok" ? "good" : sum.state === "busy" ? "busy" : "warn"}`} role="status">
+      <div className={`dd-band ${sum.state === "ok" || (off && !off.stale) ? "good" : sum.state === "busy" ? "busy" : "warn"}`} role="status">
         <div>
           <b>{bandTitle}</b>
           <span className="muted small">
-            {sum.state === "none" ? T("dd.noneText") : `${T("dd.airac")} ${airacCycleAt(new Date(p.nowMs)).id}`}
+            {off ? `${T("dd.oldest")} : ${ageText(off.oldest, p.nowMs, p.lang)}` : sum.state === "none" ? T("dd.noneText") : `${T("dd.airac")} ${airacCycleAt(new Date(p.nowMs)).id}`}
             {k.lastError ? ` · ${T("dp.offline")}` : k.checking ? ` · ${T("dp.checking")}` : ""}
           </span>
         </div>
-        {current && (k.checking
+        {mine.length > 0 && (k.checking
           ? <button onClick={k.cancel}>{T("dp.cancel")}</button>
           : <Button role="primary" icon="refresh-cw" onClick={k.refresh}>{sum.state === "error" ? T("dp.retry") : T("dd.updateAll")}</Button>)}
       </div>
@@ -108,17 +136,18 @@ export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: number |
       <h3>{T("dd.countries")}</h3>
       {k.baseUrl && countries.length === 0 && <p className="muted">{k.checking ? T("dp.checking") : `${T("dp.noList")}${k.lastError ? ` (${k.lastError})` : ""}`}</p>}
       {countries.map((c) => {
-        const installed = k.installed.country === c.code;
+        const installed = k.installed.countries.includes(c.code);
         const items = c.datasets.filter((d) => !d.live);
         const total = items.reduce((a, d) => a + sizeOf(d), 0);
-        const cs = installed ? sum : { state: "none" as const, stale: [] };
-        const isOpen = open.has(c.code) || (installed && busy);
+        const cs = packSummary(c, k.installed, k.status, p.nowMs);
+        const gaps = GAPS[c.code];
+        const isOpen = open.has(c.code) || cs.state === "busy";
         return (
           <section className={isOpen ? "dd-cty open" : "dd-cty"} key={c.code}>
             <div className="dd-chead">
               <button className="dd-ctog" aria-expanded={isOpen} onClick={() => toggle(c.code)}>
                 <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={20} />
-                <b className="dd-cn">{c.name}</b>
+                <b className="dd-cn">{countryName(c, p.lang)}</b>
                 <span className={`dd-cst small ${cs.state === "ok" ? "stat-good" : cs.state === "none" ? "muted" : "stat-caution"}`}>
                   {cs.state === "ok" ? <><Icon name="circle-check" size={16} />{T("dd.cOk")}</>
                     : cs.state === "none" ? T("dp.missing")
@@ -134,8 +163,9 @@ export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: number |
             {isOpen && (
               <div className="dd-cbody">
                 {!installed && <p className="muted small">{items.map((d) => d.title).join(" · ")}</p>}
-                {installed && <div className="datalist">{items.map((d) => <Row key={d.id} lang={p.lang} pack={k} ds={d} nowMs={p.nowMs} />)}</div>}
-                {installed && !busy && <div className="choices"><ConfirmButton className="end" label={T("dp.remove")} confirmLabel={T("dp.removeConfirm")} onConfirm={p.onRemovePackage} /></div>}
+                {installed && <div className="datalist">{items.map((d) => <Row key={d.id} lang={p.lang} pack={k} country={c.code} ds={d} nowMs={p.nowMs} />)}</div>}
+                {gaps && <p className="muted small dd-gaps">{T(gaps)}</p>}
+                {installed && !busy && <div className="choices"><ConfirmButton className="end" label={T("dp.remove")} confirmLabel={T("dp.removeConfirm")} onConfirm={() => p.onRemovePackage(c.code)} /></div>}
               </div>
             )}
           </section>
@@ -143,8 +173,8 @@ export function DataPanel(p: { lang: Lang; pack: PackHook; weatherAtMs: number |
       })}
 
       <h3>{T("dp.auto")}</h3>
-      {live.map((d) => <Row key={d.id} lang={p.lang} pack={k} ds={d} nowMs={p.nowMs} atMs={d.id === "weather" ? p.weatherAtMs : null} />)}
-      {live.length > 0 && !k.checking && !k.installed.country && <div className="choices"><button onClick={k.refresh}>{T("wxd.refresh")}</button></div>}
+      {live.map(({ c, ds }) => <Row key={`${c.code}/${ds.id}`} lang={p.lang} pack={k} country={c.code} ds={ds} label={live.length > 1 ? `${ds.title} : ${countryName(c, p.lang)}` : ds.title} nowMs={p.nowMs} atMs={ds.id === "weather" ? p.weatherAtMs(c.code) : null} />)}
+      {live.length > 0 && !k.checking && mine.length === 0 && <div className="choices"><button onClick={k.refresh}>{T("wxd.refresh")}</button></div>}
     </div>
   );
 }
@@ -157,7 +187,12 @@ export function DataFoot(p: { lang: Lang; pack: PackHook }) {
     <div className="dd-foot">
       <details className="rawbox">
         <summary>{T("dp.about")}</summary>
-        {(k.manifest?.countries ?? []).flatMap((c) => c.datasets).map((d) => <p className="muted small" key={d.id}>{d.title} : {d.source} — {d.licence}</p>)}
+        {(k.manifest?.countries ?? []).map((c) => (
+          <div key={c.code}>
+            <b>{countryName(c, p.lang)}</b>
+            {c.datasets.map((d) => <p className="muted small" key={d.id}>{d.title} : {d.source} — {d.licence}</p>)}
+          </div>
+        ))}
         <p className="muted small">{T("dp.note")}</p>
       </details>
       <details className="rawbox">

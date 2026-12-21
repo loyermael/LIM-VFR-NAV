@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createRelay, FRESH_MS, MAX_FIELDS, NOTAM_FRESH_MS } from "./worker.js";
 
 const req = (path = "/", method = "GET") => new Request(`https://relais.test${path}`, { method });
+const ES = (u) => u.includes("bbox=35,-10,44,5");
 const setup = () => {
   const s = { t: 1_000_000, calls: [], answer: () => new Response('[{"a":1}]') };
   s.handle = createRelay({ now: () => s.t, fetchFn: async (u) => { s.calls.push(u); return s.answer(u); } });
@@ -15,7 +16,7 @@ test("assemble les trois parties avec CORS et l'heure de téléchargement", asyn
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("access-control-allow-origin"), "*");
   const j = await r.json();
-  assert.deepEqual(j.parts.metar, { fetchedAt: 1_000_000, data: [{ a: 1 }] });
+  assert.deepEqual(j.parts.metar, { fetchedAt: 1_000_000, data: [{ a: 1 }, { a: 1 }] }); // France, puis Espagne
   assert.deepEqual(Object.keys(j.parts), ["metar", "taf", "sigmet"]);
   assert.ok(s.calls.every((u) => u.startsWith("https://aviationweather.gov/api/data/")));
 });
@@ -25,11 +26,11 @@ test("ne rappelle pas la source avant 5 min, puis la rappelle", async () => {
   await s.handle(req());
   s.t += FRESH_MS - 1;
   const j = await (await s.handle(req())).json();
-  assert.equal(s.calls.length, 4);
+  assert.equal(s.calls.length, 7);
   assert.equal(j.parts.taf.fetchedAt, 1_000_000);
   s.t += 1;
   await s.handle(req());
-  assert.equal(s.calls.length, 8);
+  assert.equal(s.calls.length, 14);
 });
 
 test("source en panne : ancienne copie avec sa vraie date", async () => {
@@ -67,10 +68,10 @@ test("rien d'autre que la météo : méthode et adresse", async () => {
 test("le TAF précédent complète le dernier ; son absence ne bloque rien", async () => {
   const s = setup();
   s.t = Date.parse("2026-12-20T11:40:00Z");
-  s.answer = (u) => new Response(u.includes("date=2026-12-20T10:30:00Z") ? '[{"n":"avant"}]' : '[{"n":"dernier"}]');
+  s.answer = (u) => new Response(ES(u) ? "[]" : u.includes("date=2026-12-20T10:30:00Z") ? '[{"n":"avant"}]' : '[{"n":"dernier"}]');
   assert.deepEqual((await (await s.handle(req())).json()).parts.taf.data, [{ n: "dernier" }, { n: "avant" }]);
   s.t += FRESH_MS;
-  s.answer = (u) => (u.includes("date=") ? new Response(null, { status: 500 }) : new Response('[{"n":"dernier"}]'));
+  s.answer = (u) => (ES(u) ? new Response("[]") : u.includes("date=") ? new Response(null, { status: 500 }) : new Response('[{"n":"dernier"}]'));
   assert.deepEqual((await (await s.handle(req())).json()).parts.taf.data, [{ n: "dernier" }]);
 });
 
@@ -119,4 +120,15 @@ test("NOTAM : une page d'erreur en 200 n'est jamais gardée", async () => {
   assert.equal((await s.handle(req("/notam/fir"))).status, 502);
   s.answer = () => new Response(SOFIA_OK);
   assert.equal((await s.handle(req("/notam/fir"))).status, 200);
+});
+
+test("Espagne : ajoutée à la France ; en panne, la France reste servie", async () => {
+  const s = setup();
+  s.answer = (u) => new Response(ES(u) ? '[{"icaoId":"LEMD"}]' : '[{"icaoId":"LFBO"}]');
+  assert.deepEqual((await (await s.handle(req())).json()).parts.metar.data.map((x) => x.icaoId), ["LFBO", "LEMD"]);
+  s.t += FRESH_MS;
+  s.answer = (u) => (ES(u) ? new Response("", { status: 500 }) : new Response('[{"icaoId":"LFBO"}]'));
+  const j = await (await s.handle(req())).json();
+  assert.deepEqual(j.parts.metar.data.map((x) => x.icaoId), ["LFBO"]);
+  assert.equal(j.parts.metar.fetchedAt, s.t);
 });

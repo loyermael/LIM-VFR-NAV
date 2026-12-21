@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BASE_COUNTRY, slotId, slotParts } from "./countrySlots";
 import { AbortedError, downloadDataset, fetchJson } from "./packDownload";
 
 /**
@@ -54,25 +55,40 @@ export function parsePackManifest(raw: unknown): PackManifest {
 }
 
 export interface InstalledPack {
-  readonly country: string | null;
-  /** Par jeu de données : version installée (updatedAt du manifeste) et dernière vérification réussie (ms). */
+  /** Pays installés, tous gardés à jour ensemble. */
+  readonly countries: readonly string[];
+  /** Par jeu et par pays (`slotId`) : version installée (updatedAt du manifeste) et dernière vérification réussie (ms). */
   readonly datasets: Readonly<Record<string, { readonly updatedAt: string; readonly checkedAt: number }>>;
 }
-export const NO_PACK: InstalledPack = { country: null, datasets: {} };
+export const NO_PACK: InstalledPack = { countries: [], datasets: {} };
 
-/**
- * Jeux à (re)télécharger : ceux du package installé (absents ou plus anciens que la version publiée), et les données
- * « vivantes » (météo) même sans package : elles se mettent à jour toutes seules.
- */
-export function datasetsToUpdate(manifest: PackManifest, state: InstalledPack): PackDataset[] {
-  const installed = manifest.countries.find((x) => x.code === state.country) ?? null;
-  const c = installed ?? manifest.countries[0] ?? null;
-  if (!c) return [];
-  return c.datasets.filter((d) => {
-    if (!d.live && !installed) return false;
-    const have = state.datasets[d.id];
-    return !have || Date.parse(d.updatedAt) > Date.parse(have.updatedAt);
+/** Un jeu du manifeste avec le pays auquel il appartient ; `slot` = sa clé dans l'état installé. */
+export interface PackItem { readonly country: string; readonly slot: string; readonly ds: PackDataset }
+
+/** Jeux suivis : ceux des pays installés ; sans pays, les données « vivantes » (météo) du premier pays du manifeste. */
+export function followedDatasets(manifest: PackManifest, state: InstalledPack): PackItem[] {
+  const mine = manifest.countries.filter((c) => state.countries.includes(c.code));
+  const of = (c: PackCountry, liveOnly: boolean) => c.datasets.filter((d) => d.live || !liveOnly).map((ds) => ({ country: c.code, slot: slotId(ds.id, c.code), ds }));
+  return mine.length > 0 ? mine.flatMap((c) => of(c, false)) : manifest.countries.slice(0, 1).flatMap((c) => of(c, true));
+}
+
+/** Parmi eux, ceux à (re)télécharger : absents, ou plus anciens que la version publiée. */
+export function datasetsToUpdate(manifest: PackManifest, state: InstalledPack): PackItem[] {
+  return followedDatasets(manifest, state).filter(({ slot, ds }) => {
+    const have = state.datasets[slot];
+    return !have || Date.parse(ds.updatedAt) > Date.parse(have.updatedAt);
   });
+}
+
+/** Retire un pays. La météo du pays de base reste : elle se met à jour seule, même sans pays installé. */
+export function withoutCountry(state: InstalledPack, code: string, liveIds: ReadonlySet<string>): InstalledPack {
+  return {
+    countries: state.countries.filter((c) => c !== code),
+    datasets: Object.fromEntries(Object.entries(state.datasets).filter(([slot]) => {
+      const p = slotParts(slot);
+      return p.country !== code || (code === BASE_COUNTRY && liveIds.has(p.id));
+    })),
+  };
 }
 
 export async function sha256Hex(buf: ArrayBuffer): Promise<string> {
@@ -92,7 +108,10 @@ export function parseInstalled(raw: unknown): InstalledPack {
     const d = v as { updatedAt?: unknown; checkedAt?: unknown };
     if (typeof d?.updatedAt === "string" && !Number.isNaN(Date.parse(d.updatedAt)) && typeof d.checkedAt === "number") datasets[k] = { updatedAt: d.updatedAt, checkedAt: d.checkedAt };
   }
-  return { country: typeof o["country"] === "string" && /^[a-z]{2}$/.test(o["country"]) ? o["country"] : null, datasets };
+  // Avant l'Espagne, un seul pays était noté, dans « country ».
+  const listed: unknown[] = Array.isArray(o["countries"]) ? o["countries"] : [o["country"]];
+  const countries = [...new Set(listed.filter((c): c is string => typeof c === "string" && /^[a-z]{2}$/.test(c)))];
+  return { countries, datasets };
 }
 
 function load(): InstalledPack {
@@ -104,7 +123,8 @@ function load(): InstalledPack {
 }
 function save(s: InstalledPack): void {
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(s));
+    // « country » reste écrit pour une ancienne version de l'app encore ouverte dans un autre onglet.
+    localStorage.setItem(STATE_KEY, JSON.stringify({ ...s, country: s.countries[0] ?? null }));
   } catch {
     /* stockage bloqué */
   }
@@ -137,13 +157,15 @@ export interface PackHook {
   readonly baseUrl: string;
   readonly installed: InstalledPack;
   readonly countries: readonly { code: string; name: string }[];
+  /** Par jeu et par pays (`slotId`). */
   readonly status: Readonly<Record<string, DatasetStatus>>;
   readonly checking: boolean;
   readonly lastError: string | null;
   readonly manifest: PackManifest | null;
+  /** Ajoute un pays à ceux déjà installés. */
   chooseCountry(code: string): void;
-  /** Désinstalle le package : oublie sa version (les données déjà dans l'appli sont retirées par l'appelant). */
-  removePackage(): void;
+  /** Désinstalle un pays : oublie ses versions (les données déjà dans l'appli sont retirées par l'appelant). */
+  removePackage(code: string): void;
   /** Vérification manuelle : relance aussi ce qui a été annulé ou a échoué. */
   refresh(): void;
   /** Annule le téléchargement en cours ; les vérifications automatiques ne le relancent pas avant 10 minutes. */
@@ -159,7 +181,7 @@ const CANCEL_PAUSE_MS = 10 * 60 * 1000;
  * Chaque téléchargement montre sa progression, a un délai d'inactivité, des nouveaux essais et peut être annulé.
  * Hors-ligne ou en cas d'échec : les données déjà installées restent utilisées, rien n'est effacé.
  */
-export function usePackData(baseUrlOverride: string | null, onDataset: (id: string, files: File[]) => Promise<void>): PackHook {
+export function usePackData(baseUrlOverride: string | null, onDataset: (id: string, files: File[], country: string) => Promise<void>): PackHook {
   const [baseUrl] = useState(() => baseUrlOverride ?? packBaseUrl());
   const [installed, setInstalled] = useState<InstalledPack>(load);
   const [manifest, setManifest] = useState<PackManifest | null>(null);
@@ -169,13 +191,14 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
   const busy = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const pausedUntil = useRef(0);
-  const stateRef = useRef(installed);
-  stateRef.current = installed;
+  /** Pays ajouté pendant une vérification : elle ne le connaît pas, il faut en relancer une ensuite. */
+  const again = useRef(false);
   const cb = useRef(onDataset);
   cb.current = onDataset;
 
   const check = useCallback(async (manual: boolean) => {
     if (busy.current || !baseUrl) return;
+    again.current = false;
     if (!manual && Date.now() < pausedUntil.current) return;
     busy.current = true;
     const ctl = new AbortController();
@@ -186,29 +209,34 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
       const m = parsePackManifest(await fetchJson(`${baseUrl.replace(/\/$/, "")}/manifest.json`, { signal: ctl.signal }));
       setManifest(m);
       setLastError(null);
-      // Le stockage fait foi : un autre onglet (ou l'appli installée) a pu modifier l'état depuis ; on ne réécrit jamais une version périmée.
-      let cur = load();
-      stateRef.current = cur;
-      setInstalled(cur);
-      const country = m.countries.find((c) => c.code === cur.country) ?? m.countries[0];
+      // Le stockage fait foi : un autre onglet, ou l'ajout et le retrait d'un pays, ont pu modifier l'état depuis. On le relit
+      // donc avant CHAQUE écriture, sans jamais réécrire une version périmée.
+      const commit = (change: (s: InstalledPack) => InstalledPack) => {
+        const next = change(load());
+        save(next);
+        setInstalled(next);
+      };
+      const start = load();
+      const todo = datasetsToUpdate(m, start);
       // Jeux déjà à jour : on note seulement la vérification.
       const now = Date.now();
-      for (const ds of country?.datasets ?? []) {
-        const have = cur.datasets[ds.id];
-        if (have && Date.parse(ds.updatedAt) <= Date.parse(have.updatedAt)) cur = { ...cur, datasets: { ...cur.datasets, [ds.id]: { ...have, checkedAt: now } } };
-      }
-      const todo = datasetsToUpdate(m, cur);
-      for (const ds of todo) setStatus((s) => ({ ...s, [ds.id]: { state: "downloading", loaded: 0, total: ds.files.reduce((a, f) => a + f.bytes, 0), attempt: 1 } }));
-      for (const ds of todo) {
-        const total = ds.files.reduce((a, f) => a + f.bytes, 0);
+      const current = new Set(followedDatasets(m, start).map((x) => x.slot).filter((slot) => !todo.some((y) => y.slot === slot)));
+      commit((s) => ({ ...s, datasets: Object.fromEntries(Object.entries(s.datasets).map(([k, v]) => [k, current.has(k) ? { ...v, checkedAt: now } : v])) }));
+      const sizeOf = (ds: PackDataset) => ds.files.reduce((a, f) => a + f.bytes, 0);
+      const mark = (slot: string, st: DatasetStatus) => setStatus((s) => ({ ...s, [slot]: st }));
+      for (const { slot, ds } of todo) mark(slot, { state: "downloading", loaded: 0, total: sizeOf(ds), attempt: 1 });
+      for (const { country, slot, ds } of todo) {
+        /** Faux si le pays a été retiré entre-temps : ses données ne doivent pas revenir. */
+        const wanted = () => (ds.live && start.countries.length === 0) || load().countries.includes(country);
+        if (!wanted()) { mark(slot, { state: "idle" }); continue; }
+        const total = sizeOf(ds);
         try {
-          const files = await downloadDataset(baseUrl, ds, { signal: ctl.signal, onProgress: (loaded) => setStatus((s) => ({ ...s, [ds.id]: { state: "downloading", loaded, total, attempt: 1 } })) });
-          setStatus((s) => ({ ...s, [ds.id]: { state: "installing" } }));
-          await cb.current(ds.id, files);
-          cur = { ...cur, datasets: { ...cur.datasets, [ds.id]: { updatedAt: ds.updatedAt, checkedAt: Date.now() } } };
-          save(cur);
-          setInstalled(cur);
-          setStatus((s) => ({ ...s, [ds.id]: { state: "ok" } }));
+          const files = await downloadDataset(baseUrl, ds, { signal: ctl.signal, onProgress: (loaded) => mark(slot, { state: "downloading", loaded, total, attempt: 1 }) });
+          if (!wanted()) { mark(slot, { state: "idle" }); continue; }
+          mark(slot, { state: "installing" });
+          await cb.current(ds.id, files, country);
+          commit((s) => ({ ...s, datasets: { ...s.datasets, [slot]: { updatedAt: ds.updatedAt, checkedAt: Date.now() } } }));
+          mark(slot, { state: "ok" });
         } catch (e) {
           if (e instanceof AbortedError) {
             // Annulation : tout ce qui restait à faire repasse au repos.
@@ -216,11 +244,9 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
             pausedUntil.current = Date.now() + CANCEL_PAUSE_MS;
             break;
           }
-          setStatus((s) => ({ ...s, [ds.id]: { state: "error", message: e instanceof Error ? e.message : String(e) } }));
+          mark(slot, { state: "error", message: e instanceof Error ? e.message : String(e) });
         }
       }
-      save(cur);
-      setInstalled(cur);
     } catch (e) {
       if (!(e instanceof AbortedError)) setLastError(e instanceof Error ? e.message : String(e)); // hors-ligne ou serveur indisponible : on garde l'existant
       else pausedUntil.current = Date.now() + CANCEL_PAUSE_MS;
@@ -228,8 +254,11 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
       busy.current = false;
       abort.current = null;
       setChecking(false);
+      if (again.current) void checkRef.current?.(false);
     }
   }, [baseUrl]);
+  const checkRef = useRef<typeof check | null>(null);
+  checkRef.current = check;
 
   // Synchronisation entre onglets : l'état d'installation modifié ailleurs est relu ici.
   useEffect(() => {
@@ -238,6 +267,7 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  const installedKey = installed.countries.join();
   useEffect(() => {
     if (!baseUrl) return;
     void check(false);
@@ -250,10 +280,13 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
       window.removeEventListener("online", wake);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [baseUrl, installed.country, check]);
+  }, [baseUrl, installedKey, check]);
 
   const chooseCountry = useCallback((code: string) => {
-    const next: InstalledPack = { country: code, datasets: stateRef.current.country === code ? stateRef.current.datasets : {} };
+    const s = load();
+    const next: InstalledPack = { ...s, countries: s.countries.includes(code) ? s.countries : [...s.countries, code] };
+    pausedUntil.current = 0; // une annulation passée ne doit pas retarder ce nouveau choix
+    again.current = busy.current;
     save(next);
     setInstalled(next);
   }, []);
@@ -261,17 +294,18 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
   return {
     baseUrl,
     installed,
-    countries: manifest?.countries.map((c) => ({ code: c.code, name: c.name })) ?? (installed.country ? [{ code: installed.country, name: installed.country.toUpperCase() }] : []),
+    countries: manifest?.countries.map((c) => ({ code: c.code, name: c.name })) ?? installed.countries.map((code) => ({ code, name: code.toUpperCase() })),
     status,
     checking,
     lastError,
     manifest,
     chooseCountry,
-    removePackage: () => {
+    removePackage: (code) => {
       const liveIds = new Set((manifest?.countries.flatMap((c) => c.datasets) ?? []).filter((x) => x.live).map((x) => x.id));
-      const next: InstalledPack = { country: null, datasets: Object.fromEntries(Object.entries(stateRef.current.datasets).filter(([id]) => liveIds.has(id))) };
+      const next = withoutCountry(load(), code, liveIds);
       save(next);
       setInstalled(next);
+      setStatus((s) => Object.fromEntries(Object.entries(s).filter(([slot]) => slotParts(slot).country !== code)));
     },
     refresh: () => void check(true),
     cancel: () => abort.current?.abort(),

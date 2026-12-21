@@ -267,7 +267,7 @@ export function navToGeoJSON(d: NavDataset, ona: OnaDataset | null = null, withN
         if (!cur || h > cur[2]) wcells.set(key, o);
         continue;
       }
-      add(lon, lat, { sym: h >= 500 ? (lit ? "mast-hi-lit" : "mast-hi") : lit ? "mast-lit" : "mast", grp: "obstacle", cat: lit ? "Obstacle balisé de nuit" : "Obstacle", name: "", heightM: Math.round(h * M), h: h * M, lbl: `${top}\n(${h})` });
+      add(lon, lat, { sym: h >= 500 ? (lit === 1 ? "mast-hi-lit" : "mast-hi") : lit === 1 ? "mast-lit" : "mast", grp: "obstacle", cat: lit === 1 ? "Obstacle balisé de nuit" : lit === 2 ? "Obstacle (balisage de nuit non précisé)" : "Obstacle", name: "", heightM: Math.round(h * M), h: h * M, lbl: `${top}\n(${h})` });
     }
     for (const [lat, lon, h, top] of wcells.values()) add(lon, lat, { sym: "wind", grp: "obstacle", cat: "Éolienne", name: "", heightM: Math.round(h * M), h: h * M, lbl: `${top}\n(${h})` });
     return { type: "FeatureCollection", features };

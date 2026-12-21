@@ -13,7 +13,10 @@ import { CEILING_FILTER } from "./config";
 import { detectLang, t, type Key, type Lang } from "./i18n";
 import { MapView, type Orientation, type TappedFeature, type Theme } from "./MapView";
 import { airfieldDetails, airfieldsToGeoJSON, airspaceDetails, sortAirspacesTopDown, navToGeoJSON, airspacesToGeoJSON, freshnessWarnings } from "./aeroGeo";
-import { deleteDataset, importAeroFiles, loadDatasets, saveDataset, type AirfieldDataset, type AirspaceDataset } from "./datasets";
+import { deleteDataset, importAeroFiles, loadDatasets, saveDataset, type Dataset } from "./datasets";
+import { BASE_COUNTRY, fillParts, memoParts, putPart, type CountryPart } from "./countrySlots";
+import { mergeActivities, mergeAirfields, mergeAirspaces, mergeNav, mergeSpots, navPartsToGeoJSON, pickParts } from "./aeroMerge";
+import { mergeMetars, mergeTafs, newestSigmets } from "./wxMerge";
 import { addPoint, fromRouteFile, movePoint, newRoute, renamePoint, reverseRoute, setDepartureMs, setLegWind, toWindPlan, type RouteRecord } from "./routeEdit";
 import { deleteRoute, loadActiveRouteId, loadRoutes, saveActiveRouteId, saveRoute } from "./routeStore";
 import { FormatError, isDroneZone, airspaceAhead, airspacesAlongRoute, computeNavLog, importRoute, latestTafByStation, legWindsFromForecasts, litersPerHour, meters, stationsNearRoute, type Aircraft } from "@lim/core";
@@ -73,7 +76,7 @@ import { buildSet, manualOf, mergeParts, notamCoverage, useNotamRelay } from "./
 import { FieldWeather, RouteWxTab, StationsTab, WxImport, type WxCommon } from "./WxTabs";
 import { wxStart } from "./wxRoute";
 import { localTime } from "./wxFormat";
-import { importWxFiles, loadWx, saveWx, type MetarSet, type SigmetSet, type TafSet, type WxSet } from "./wxData";
+import { deleteWx, importWxFiles, loadWx, saveWx, type WxSet } from "./wxData";
 import { onlyNewer, useWeatherRelay } from "./wxRelay";
 import { fetchWindsMany, loadWindCache, windKey } from "./windClient";
 import { DeviceBarometer, SimulatedBarometer, type PressureSource } from "./pressureSource";
@@ -228,12 +231,18 @@ export function App() {
   const [routeImportError, setRouteImportError] = useState<string | null>(null);
   const [fit, setFit] = useState({ nonce: 0, force: false });
   // Données aéronautiques importées (openAIP) et leur affichage.
-  const [aspSet, setAspSet] = useState<AirspaceDataset | null>(null);
-  const [navSet, setNavSet] = useState<NavDataset | null>(null);
-  const [actSet, setActSet] = useState<ActivityDataset | null>(null);
-  const [spotSet, setSpotSet] = useState<SpotDataset | null>(null);
-  const [onaSet, setOnaSet] = useState<OnaDataset | null>(null);
-  const [aptSet, setAptSet] = useState<AirfieldDataset | null>(null);
+  /** Un élément par jeu et par pays ; tout le reste de l'app voit les pays réunis. */
+  const [aero, setAero] = useState<readonly CountryPart<Dataset>[]>([]);
+  const [merge] = useState(() => ({ asp: memoParts(mergeAirspaces), apt: memoParts(mergeAirfields), nav: memoParts(mergeNav), act: memoParts(mergeActivities), spots: memoParts(mergeSpots), navGeo: memoParts(navPartsToGeoJSON) }));
+  const aspSet = merge.asp(pickParts(aero, "airspaces"));
+  const aptSet = merge.apt(pickParts(aero, "airfields"));
+  const navSet = merge.nav(pickParts(aero, "navdata"));
+  const actSet = merge.act(pickParts(aero, "activities"));
+  const spotSet = merge.spots(pickParts(aero, "spots"));
+  const keepAero = async (d: Dataset, country: string) => {
+    await saveDataset(d, country).catch(() => undefined);
+    setAero((all) => putPart(all, country, d));
+  };
   const [aeroBusy, setAeroBusy] = useState(false);
   const [aeroProblems, setAeroProblems] = useState<string[]>([]);
   const [visibleGroups, setVisibleGroups] = useState<string[]>(loadVisibleGroups);
@@ -258,9 +267,7 @@ export function App() {
   const notamRelay = useNotamRelay(notamSet, notamReady, (parts) => putNotams(mergeParts(notamRef.current, parts, Date.now())));
   const [windForecasts, setWindForecasts] = useState<Map<string, WindForecast>>(new Map());
   const [windBusy, setWindBusy] = useState(false);
-  const [metarSet, setMetarSet] = useState<MetarSet | null>(null);
-  const [tafSet, setTafSet] = useState<TafSet | null>(null);
-  const [sigmetSet, setSigmetSet] = useState<SigmetSet | null>(null);
+  const [wxParts, setWxParts] = useState<readonly CountryPart<WxSet>[]>([]);
   const [wxProblems, setWxProblems] = useState<string[]>([]);
   const [wxBusy, setWxBusy] = useState(false);
   const [radar, setRadar] = useState<{ time: number; template: string } | null>(null);
@@ -277,6 +284,10 @@ export function App() {
   const link = useLink(() => fixRef.current?.position ?? null, (f) => { setFix(f); setGpsError(null); });
   const extOwn = link.config.enabled && link.config.useOwnship;
   const [now, setNow] = useState(() => Date.now());
+  const wxClock = Math.floor(now / 60_000) * 60_000;
+  const metarSet = useMemo(() => mergeMetars(wxParts), [wxParts]);
+  const tafSet = useMemo(() => mergeTafs(wxParts, wxClock), [wxParts, wxClock]);
+  const sigmetSet = useMemo(() => newestSigmets(wxParts), [wxParts]);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [geoid, setGeoid] = useState<Geoid | null>(null);
   const [follow, setFollow] = useState(true);
@@ -546,20 +557,19 @@ export function App() {
       setRadarError(e instanceof Error ? e.message : String(e));
     }
   };
-  const storeWx = async (sets: readonly WxSet[]) => {
+  const storeWx = async (sets: readonly WxSet[], country: string) => {
     for (const d of sets) {
-      await saveWx(d).catch(() => undefined);
-      if (d.id === "metar") setMetarSet(d);
-      else if (d.id === "taf") setTafSet(d);
-      else setSigmetSet(d);
+      await saveWx(d, country).catch(() => undefined);
+      setWxParts((all) => putPart(all, country, d));
     }
   };
-  /** Météo reçue toute seule (relais ou paquet de données) : ne remplace jamais une météo plus récente. */
-  const storeNewerWx = async (sets: readonly WxSet[]) => storeWx(onlyNewer(sets, await loadWx().catch(() => [])));
+  /** Météo reçue toute seule (relais ou paquet de données) : ne remplace jamais une météo plus récente du même pays. */
+  const storeNewerWx = async (sets: readonly WxSet[], country: string) =>
+    storeWx(onlyNewer(sets, (await loadWx().catch(() => [])).filter((x) => x.country === country).map((x) => x.data)), country);
   const importWx = async (files: File[]) => {
     setWxBusy(true);
     const out = await importWxFiles(files);
-    await storeWx(out.sets);
+    await storeWx(out.sets, BASE_COUNTRY);
     setWxProblems(out.problems);
     setWxBusy(false);
   };
@@ -677,70 +687,43 @@ export function App() {
       }),
     );
   };
-  const importAero = async (files: ArrayLike<File> | null) => {
+  /** Fichiers choisis à la main ou reçus du paquet ; à la main, ils prennent la place des données de la France, comme avant. */
+  const importAero = async (files: ArrayLike<File> | null, country: string = BASE_COUNTRY) => {
     if (!files) return;
     setAeroBusy(true);
     const out = await importAeroFiles(Array.from(files), Date.now());
-    for (const d of out.datasets) {
-      await saveDataset(d).catch(() => undefined);
-      if (d.id === "airspaces") setAspSet(d);
-      else if (d.id === "airfields") setAptSet(d);
-    }
+    for (const d of out.datasets) await keepAero(d, country);
     setAeroProblems(out.problems);
     setAeroBusy(false);
     if (aeroInput.current) aeroInput.current.value = "";
   };
-  const importOna = async (files: ArrayLike<File>) => {
+  /** Obstacles, points cotés, activités : un fichier, un jeu. */
+  const importOne = async (files: ArrayLike<File>, country: string, parse: (raw: unknown, now: number) => OnaDataset | SpotDataset | ActivityDataset) => {
     for (const f of Array.from(files)) {
       try {
-        const ds = parseOna(JSON.parse(await f.text()), Date.now());
-        if (ds.items.length > 0) { await saveDataset(ds).catch(() => undefined); setOnaSet(ds); }
+        const ds = parse(JSON.parse(await f.text()), Date.now());
+        if (ds.items.length > 0) await keepAero(ds, country);
       } catch (e) {
-        setAeroProblems((p) => [...p, `${f.name} : ${e instanceof Error ? e.message : String(e)}`]);
+        setAeroProblems((x) => [...x, `${f.name} : ${e instanceof Error ? e.message : String(e)}`]);
       }
     }
   };
-  const importSpots = async (files: ArrayLike<File>) => {
-    for (const f of Array.from(files)) {
-      try {
-        const ds = parseSpots(JSON.parse(await f.text()), Date.now());
-        if (ds.items.length > 0) { await saveDataset(ds).catch(() => undefined); setSpotSet(ds); }
-      } catch (e) {
-        setAeroProblems((p) => [...p, `${f.name} : ${e instanceof Error ? e.message : String(e)}`]);
-      }
-    }
-  };
-  const importActivities = async (files: ArrayLike<File>) => {
-    for (const f of Array.from(files)) {
-      try {
-        const ds = parseActivities(JSON.parse(await f.text()), Date.now());
-        if (ds.items.length > 0) { await saveDataset(ds).catch(() => undefined); setActSet(ds); }
-      } catch (e) {
-        setAeroProblems((p) => [...p, `${f.name} : ${e instanceof Error ? e.message : String(e)}`]);
-      }
-    }
-  };
-  const importNav = async (files: ArrayLike<File>) => {
+  const importNav = async (files: ArrayLike<File>, country: string) => {
     const { dataset, problems } = await importNavFiles(Array.from(files), Date.now());
-    if (dataset.navaids.length + dataset.reporting.length + dataset.obstacles.length > 0) {
-      await saveDataset(dataset).catch(() => undefined);
-      setNavSet(dataset);
-    }
-    if (problems.length > 0) setAeroProblems((p) => [...p, ...problems]);
+    if (dataset.navaids.length + dataset.reporting.length + dataset.obstacles.length > 0) await keepAero(dataset, country);
+    if (problems.length > 0) setAeroProblems((x) => [...x, ...problems]);
   };
-  const removeAero = () => {
-    void deleteDataset("airspaces");
-    void deleteDataset("airfields");
-    void deleteDataset("navdata");
-    void deleteDataset("activities");
-    void deleteDataset("spots");
-    void deleteDataset("obstacles");
-    setAspSet(null);
-    setAptSet(null);
-    setNavSet(null);
-    setActSet(null);
-    setSpotSet(null);
-    setOnaSet(null);
+  /** Retire les données d'un pays, ou de tous. */
+  const removeAero = (country: string | null) => {
+    for (const x of aero) if (country === null || x.country === country) void deleteDataset(x.data.id, x.country);
+    setAero((all) => all.filter((x) => country !== null && x.country !== country));
+  };
+  const removeCountry = (code: string) => {
+    pack.removePackage(code);
+    removeAero(code);
+    if (code === BASE_COUNTRY) return; // sa météo se met à jour seule, même sans pays installé
+    void deleteWx(code);
+    setWxParts((all) => all.filter((x) => x.country !== code));
   };
   const toggleGroup = (g: string) => {
     const next = visibleGroups.includes(g) ? visibleGroups.filter((x) => x !== g) : [...visibleGroups, g];
@@ -792,28 +775,9 @@ export function App() {
         setRoutes(all);
       })
       .catch(() => setRoutes([]));
-    loadWx()
-      .then((all) => {
-        for (const d of all) {
-          if (d.id === "metar") setMetarSet(d);
-          else if (d.id === "taf") setTafSet(d);
-          else setSigmetSet(d);
-        }
-      })
-      .catch(() => undefined);
+    loadWx().then((all) => setWxParts((cur) => fillParts(cur, all))).catch(() => undefined);
     loadWindCache().then((all) => setWindForecasts(new Map(all.map((f) => [windKey(f.lat, f.lon), f])))).catch(() => undefined);
-    loadDatasets()
-      .then((ds) => {
-        for (const d of ds) {
-          if (d.id === "airspaces") setAspSet(d);
-          else if (d.id === "airfields") setAptSet(d);
-          else if (d.id === "navdata") setNavSet(d);
-          else if (d.id === "activities") setActSet(d);
-          else if (d.id === "spots") setSpotSet(d);
-          else setOnaSet(d);
-        }
-      })
-      .catch(() => undefined);
+    loadDatasets().then((all) => setAero((cur) => fillParts(cur, all))).catch(() => undefined);
   }, []);
 
   // Baromètre : démarre dès l'acceptation de l'avertissement ; absent dans un navigateur (sauf simulateur ?sim).
@@ -886,7 +850,7 @@ export function App() {
   const airspaceGeo = useMemo(() => (aspSet ? airspacesToGeoJSON(aspSet.items) : null), [aspSet]);
   const spotGeo = useMemo(() => (spotSet ? spotsToGeoJSON(spotSet) : null), [spotSet]);
   const actGeo = useMemo(() => (actSet ? activitiesToGeoJSON(actSet, aptSet?.items ?? []) : null), [actSet, aptSet]);
-  const navGeo = useMemo(() => (navSet ? navToGeoJSON(navSet, onaSet, true) : null), [navSet, onaSet]);
+  const navGeo = merge.navGeo(aero.filter((x) => x.data.id === "navdata" || x.data.id === "obstacles"));
   const airfieldGeo = useMemo(() => (aptSet ? airfieldsToGeoJSON(aptSet.items) : null), [aptSet]);
   const aspById = useMemo(() => new Map((aspSet?.items ?? []).map((a) => [a.id, a])), [aspSet]);
   const aptById = useMemo(() => new Map((aptSet?.items ?? []).map((a) => [a.id, a])), [aptSet]);
@@ -921,15 +885,20 @@ export function App() {
   const setBasePrefs = (p: BaseMapPrefs) => { setBasePrefsState(p); saveBasePrefs(p); };
   const mapApi = useRef<{ getBounds: () => { west: number; south: number; east: number; north: number } } | null>(null);
   /** Données extérieures (espaces, terrains, météo) : téléchargées et mises à jour toutes seules une fois le pays choisi. */
-  const pack = usePackData(null, async (id, files) => {
-    if (id === "navdata") await importNav(files);
-    else if (id === "activities") await importActivities(files);
-    else if (id === "spots") await importSpots(files);
-    else if (id === "obstacles") await importOna(files);
-    else if (id === "aero" || id === "airspaces" || id === "airfields") await importAero(files);
-    else if (id === "weather") await storeNewerWx((await importWxFiles(files)).sets);
+  const pack = usePackData(null, async (id, files, country) => {
+    if (id === "navdata") await importNav(files, country);
+    else if (id === "activities") await importOne(files, country, parseActivities);
+    else if (id === "spots") await importOne(files, country, parseSpots);
+    else if (id === "obstacles") await importOne(files, country, parseOna);
+    else if (id === "aero" || id === "airspaces" || id === "airfields") await importAero(files, country);
+    else if (id === "weather") await storeNewerWx((await importWxFiles(files)).sets, country);
   });
-  const relay = useWeatherRelay(storeNewerWx);
+  /** Date de la météo du relais ou du paquet français pour un pays ; null s'il n'y figure pas (repère : Madrid pour l'Espagne). */
+  const weatherAt = (country: string): number | null => {
+    const base = wxParts.find((x) => x.country === BASE_COUNTRY && x.data.id === "metar")?.data;
+    return base?.id === "metar" && (country === BASE_COUNTRY || (country === "es" && base.items.some((m) => m.station === "LEMD"))) ? base.meta.fetchedAtMs : null;
+  };
+  const relay = useWeatherRelay((sets) => storeNewerWx(sets, BASE_COUNTRY));
   /** Redessine une carte (VAC…) plus nette depuis son PDF quand on zoome ; null si le PDF n'est pas disponible. Une image par (carte, échelle), gardée pour la session. */
   const hiresCache = useRef(new Map<string, string>());
   const renderDocHires = async (id: string, scale: number): Promise<string | null> => {
@@ -1092,6 +1061,7 @@ export function App() {
   const wxCommon = (): WxCommon => ({
     lang, prefs, route, gps: fix && status !== "lost" ? fix.position : null, nowMs: now,
     metars: metarSet, tafs: tafSet, sigmets: sigmetSet, legs: wxLegs,
+    homePrefixes: ["LF", ...(pack.installed.countries.includes("es") ? ["LE"] : [])],
     onRefresh: () => { relay.refresh(); pack.refresh(); }, refreshing: pack.checking || relay.busy, onOpenData: () => open("data"),
     onDrawRoute: () => { open("map"); setEditMode(true); },
     onOpenAircraft: () => open("aircraft"), onOpenStations: () => setTab(2),
@@ -1476,7 +1446,7 @@ export function App() {
     });
   }
   if (gpsMsg && status === "none") candidates.push({ text: T("gps.waiting"), sev: "info", gps: true });
-  if (pack.baseUrl && !pack.installed.country) candidates.push({ text: T("dp.choose"), action: T("dp.chooseBtn"), sev: "info", onClick: () => open("data") });
+  if (pack.baseUrl && pack.installed.countries.length === 0) candidates.push({ text: T("dp.choose"), action: T("dp.chooseBtn"), sev: "info", onClick: () => open("data") });
   const rank: Record<Sev, number> = { alert: 0, caution: 1, info: 2 };
   const ordered = candidates.map((c, i) => ({ c, i })).sort((x, y) => rank[x.c.sev] - rank[y.c.sev] || x.i - y.i).map((x) => x.c);
   const banner = ordered[0] ? { ...ordered[0], alert: ordered[0].sev === "alert", more: ordered.length - 1 } : null;
@@ -1536,7 +1506,7 @@ export function App() {
           panTo={panTo}
           cursor={cursorPos}
           theme={theme}
-          emptyLabel={basePrefs.base === "none" && !(pack.baseUrl && !pack.installed.country) ? T("map.empty") : null}
+          emptyLabel={basePrefs.base === "none" && !(pack.baseUrl && pack.installed.countries.length === 0) ? T("map.empty") : null}
           fix={status === "lost" ? null : fix}
           trackTrue={fv?.trackTrue ?? null}
           vector={vector}
@@ -2032,7 +2002,7 @@ export function App() {
               </div>
             ) : screen === "data" ? (
               <div className="settings">
-                <DataPanel lang={lang} pack={pack} weatherAtMs={metarSet?.meta.fetchedAtMs ?? null} nowMs={now} onRemovePackage={() => { removeAero(); pack.removePackage(); }} />
+                <DataPanel lang={lang} pack={pack} weatherAtMs={weatherAt} nowMs={now} onRemovePackage={removeCountry} />
                 <details className="foldsec rawbox"><summary>{T("dp.fonds")}</summary>
                 <BaseMapPanel lang={lang} getViewBounds={() => mapApi.current?.getBounds() ?? null} routePoints={route?.points.map((x) => x.position) ?? []} position={fix?.position ?? null} />
                 </details>
@@ -2102,7 +2072,7 @@ export function App() {
             {aeroProblems.map((m, i) => (
               <p className="error" role="alert" key={i}>{T("aero.problem")} — {m}</p>
             ))}
-                    {(aspSet || aptSet) && <ConfirmButton label={T("aero.remove")} confirmLabel={T("tr.confirmDelete")} onConfirm={removeAero} />}
+                    {(aspSet || aptSet) && <ConfirmButton label={T("aero.remove")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => removeAero(null)} />}
             <p className="muted small">{T("aero.licence")}</p>
             <h3>{T("layers.overlays")}</h3>
             <ul>

@@ -4,6 +4,7 @@
  */
 import type { Airfield, Airspace } from "@lim/core";
 import { parseOpenAipAirfields, parseOpenAipAirspaces } from "@lim/core";
+import { BASE_COUNTRY, slotId, slotParts, type CountryPart } from "./countrySlots";
 import { tx } from "./db";
 import type { NavDataset } from "./navData";
 import type { ActivityDataset } from "./activities";
@@ -26,9 +27,14 @@ export interface AirspaceDataset { readonly id: "airspaces"; readonly meta: Data
 export interface AirfieldDataset { readonly id: "airfields"; readonly meta: DatasetMeta; readonly items: Airfield[] }
 export type Dataset = AirspaceDataset | AirfieldDataset | NavDataset | ActivityDataset | SpotDataset | OnaDataset;
 
-export const loadDatasets = (): Promise<Dataset[]> => tx("datasets", "readonly", (s) => s.getAll() as IDBRequest<Dataset[]>);
-export const saveDataset = (d: Dataset): Promise<IDBValidKey> => tx("datasets", "readwrite", (s) => s.put(d));
-export const deleteDataset = (id: Dataset["id"]): Promise<undefined> => tx("datasets", "readwrite", (s) => s.delete(id));
+/** Un enregistrement par jeu et par pays (voir `countrySlots.ts`) ; l'identifiant d'origine est rendu à la lecture. */
+export const loadDatasets = (): Promise<CountryPart<Dataset>[]> =>
+  tx("datasets", "readonly", (s) => s.getAll() as IDBRequest<{ id: string }[]>).then((all) => all.map((d) => {
+    const { id, country } = slotParts(d.id);
+    return { country, data: { ...d, id } as Dataset };
+  }));
+export const saveDataset = (d: Dataset, country: string = BASE_COUNTRY): Promise<IDBValidKey> => tx("datasets", "readwrite", (s) => s.put({ ...d, id: slotId(d.id, country) }));
+export const deleteDataset = (id: Dataset["id"], country: string = BASE_COUNTRY): Promise<undefined> => tx("datasets", "readwrite", (s) => s.delete(slotId(id, country)));
 
 interface Manifest { files?: { name?: string; lastModified?: string | null }[] }
 

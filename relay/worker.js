@@ -11,7 +11,10 @@
 const BASE = "https://aviationweather.gov/api/data";
 // Mêmes limites que tools/build-data-pack.mjs (France et abords). Sans « hours » : seulement le dernier METAR de chaque station (la source coupe à 400 lignes).
 const BOX = "41,-5.5,51.5,10";
-const TAF = `${BASE}/taf?bbox=${BOX}&format=json`;
+/** Espagne péninsulaire et Baléares, demandée à part à cause de cette limite. Une station des deux zones arrive deux fois : l'app ne garde que la dernière observation, et retire les TAF identiques. */
+const BOX_ES = "35,-10,44,5";
+const metar = (box) => `${BASE}/metar?bbox=${box}&format=json`;
+const taf = (box) => `${BASE}/taf?bbox=${box}&format=json`;
 /**
  * La source ne donne que le dernier TAF émis, souvent une heure avant qu'il commence : pendant cette heure, plus rien ne couvrirait
  * « maintenant ». On demande donc aussi le TAF connu 70 min plus tôt ; l'app choisit celui qui couvre l'heure voulue.
@@ -19,8 +22,11 @@ const TAF = `${BASE}/taf?bbox=${BOX}&format=json`;
 const PREVIOUS_TAF_MS = 70 * 60_000;
 /** Adresses de chaque partie : la première est indispensable, les suivantes sont un complément. */
 const SOURCES = {
-  metar: () => [`${BASE}/metar?bbox=${BOX}&format=json`],
-  taf: (nowMs) => [TAF, `${TAF}&date=${new Date(nowMs - PREVIOUS_TAF_MS).toISOString().slice(0, 19)}Z`],
+  metar: () => [metar(BOX), metar(BOX_ES)],
+  taf: (nowMs) => {
+    const before = `&date=${new Date(nowMs - PREVIOUS_TAF_MS).toISOString().slice(0, 19)}Z`;
+    return [taf(BOX), `${taf(BOX)}${before}`, taf(BOX_ES), `${taf(BOX_ES)}${before}`];
+  },
   sigmet: () => [`${BASE}/isigmet?format=json`],
 };
 /** La source demande de ne pas l'appeler trop souvent : une copie de moins de 5 min est resservie. */

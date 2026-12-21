@@ -1041,18 +1041,18 @@ export function MapView(props: MapViewProps) {
         // Parachutage, voltige, treuillage : toujours dessinés (ils sont souvent sur un terrain, dont le symbole les chassait) et décalés ; l'aéromodélisme, très dense, évite les chevauchements.
         const key = ["match", ["get", "sym"], "aeromodel-orange", "#e08a00", "aeromodel-purple", "#8a3f9b", "#e8202a"] as never;
         for (const [id, filter, overlap] of [
-          ["act-sym", ["in", ["get", "kind"], ["literal", ["para", "acro", "glider"]]], true],
-          ["act-model", ["!", ["in", ["get", "kind"], ["literal", ["para", "acro", "glider"]]]], false],
+          ["act-sym", ["in", ["get", "kind"], ["literal", ["para", "acro", "glider", "soaring"]]], true],
+          ["act-model", ["!", ["in", ["get", "kind"], ["literal", ["para", "acro", "glider", "soaring"]]]], false],
         ] as const) {
           m.addLayer({
             id, type: "symbol", source: "act", minzoom: 6.5, filter: filter as never,
             layout: {
               "icon-image": ["get", "sym"], "icon-allow-overlap": overlap, "icon-padding": 2,
               // sur un terrain : le symbole est écarté de celui du terrain (déplacement permis par la légende OACI). Décalage faible, proportionnel à la taille du symbole : il reste collé au terrain à tout zoom.
-              "icon-offset": ["case", ["get", "onAd"], ["match", ["get", "kind"], "glider", ["literal", [-16, 3]], "para", ["literal", [-12, -16]], "acro", ["literal", [-16, -8]], ["literal", [0, 0]]], ["literal", [0, 0]]], "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.8, 8, 1.0, 12, 1.4],
+              "icon-offset": ["case", ["get", "onAd"], ["match", ["get", "kind"], ["glider", "soaring"], ["literal", [-16, 3]], "para", ["literal", [-12, -16]], "acro", ["literal", [-16, -8]], ["literal", [0, 0]]], ["literal", [0, 0]]], "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.8, 8, 1.0, 12, 1.4],
               "text-field": ["step", ["zoom"], "", 8, ["get", "lbl"]], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 10, 13, 13],
               // voltige : le numéro est écrit au centre de la boucle du symbole, comme sur l'OACI ; les autres activités : numéro à droite
-              "text-anchor": ["match", ["get", "kind"], "acro", "center", "left"], "text-offset": ["match", ["get", "kind"], "acro", ["literal", [0, -0.6]], ["literal", [1.1, 0]]], "text-optional": true, "symbol-sort-key": ["match", ["get", "kind"], "para", 0, "acro", 1, "glider", 2, 3],
+              "text-anchor": ["match", ["get", "kind"], "acro", "center", "left"], "text-offset": ["match", ["get", "kind"], "acro", ["literal", [0, -0.6]], ["literal", [1.1, 0]]], "text-optional": true, "symbol-sort-key": ["match", ["get", "kind"], "para", 0, "acro", 1, ["glider", "soaring"], 2, 3],
             } as never,
             paint: { "text-color": key, "text-halo-color": "#ffffff", "text-halo-width": 1.8 },
           }, m.getLayer("route-line") ? "route-line" : undefined);

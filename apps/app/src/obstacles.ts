@@ -1,11 +1,11 @@
 /**
- * Obstacles officiels de l'AIP France (ENR 5.4.1, SIA / DGAC) : hauteur au-dessus du sol et altitude du sommet en pieds, balisage de nuit, éoliennes.
+ * Obstacles officiels de l'AIP (France : ENR 5.4.1, SIA / DGAC ; Espagne : ENR 5.4, ENAIRE) : hauteur au-dessus du sol et altitude du sommet en pieds, balisage de nuit, éoliennes.
  * C'est la base dont la carte OACI tire ses obstacles. Elle remplace les obstacles d'OpenStreetMap quand elle est installée.
  */
 export interface OnaDataset {
   readonly id: "obstacles";
   readonly meta: { readonly source: string; readonly cycle: string; readonly importedAtMs: number };
-  /** [latitude, longitude, hauteur sol (ft), altitude sommet (ft), éolienne 0/1, balisé de nuit 0/1] */
+  /** [latitude, longitude, hauteur sol (ft), altitude sommet (ft), éolienne 0/1, balisé de nuit : 1 oui, 0 non, 2 non précisé dans l'AIP] */
   readonly items: [number, number, number, number, number, number][];
 }
 

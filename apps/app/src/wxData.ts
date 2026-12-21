@@ -3,6 +3,7 @@
  * avec leur date de téléchargement. Le navigateur ne peut pas télécharger ces données lui-même (pas de CORS).
  */
 import { parseAwcMetars, parseAwcSigmets, parseAwcTafs, type Metar, type Sigmet, type Taf } from "@lim/core";
+import { BASE_COUNTRY, slotId, slotParts, type CountryPart } from "./countrySlots";
 import { tx } from "./db";
 
 export interface WxMeta {
@@ -18,9 +19,13 @@ export interface SigmetSet { readonly id: "sigmet"; readonly meta: WxMeta; reado
 export type WxSet = MetarSet | TafSet | SigmetSet;
 
 const WX_IDS = new Set(["metar", "taf", "sigmet"]);
-export const loadWx = (): Promise<WxSet[]> =>
-  tx("weather", "readonly", (s) => s.getAll() as IDBRequest<{ id: string }[]>).then((all) => all.filter((r) => WX_IDS.has(r.id)) as WxSet[]);
-export const saveWx = (d: WxSet): Promise<IDBValidKey> => tx("weather", "readwrite", (s) => s.put(d));
+export const loadWx = (): Promise<CountryPart<WxSet>[]> =>
+  tx("weather", "readonly", (s) => s.getAll() as IDBRequest<{ id: string }[]>).then((all) => all.flatMap((r) => {
+    const { id, country } = slotParts(r.id);
+    return WX_IDS.has(id) ? [{ country, data: { ...r, id } as WxSet }] : [];
+  }));
+export const saveWx = (d: WxSet, country: string = BASE_COUNTRY): Promise<IDBValidKey> => tx("weather", "readwrite", (s) => s.put({ ...d, id: slotId(d.id, country) }));
+export const deleteWx = (country: string): Promise<unknown> => Promise.all([...WX_IDS].map((id) => tx("weather", "readwrite", (s) => s.delete(slotId(id, country)))));
 
 export type WxKind = "metar" | "taf" | "sigmet" | "manifest";
 

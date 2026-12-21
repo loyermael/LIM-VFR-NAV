@@ -28,6 +28,8 @@ export interface WxCommon {
   sigmets: SigmetSet | null;
   /** Branches du log (longueur m, durée s) ; null tant que la vitesse propre est inconnue : pas d'heure de passage. */
   legs: readonly { distance: number; seconds: number }[] | null;
+  /** Débuts des codes de terrain des pays installés (« LF », « LE »). */
+  homePrefixes: readonly string[];
   /** Relance le téléchargement automatique des données (Données → Pays). */
   onRefresh: () => void;
   refreshing: boolean;
@@ -299,7 +301,7 @@ export function StationsTab(p: WxCommon) {
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {
     const withDist = items.map((s) => ({ s, dist: anchor ? (distance(anchor, { lat: s.lat, lon: s.lon }) as number) : null }));
-    const found = q !== "" ? withDist.filter(({ s }) => s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)) : anchor ? withDist : withDist.filter(({ s }) => s.id.startsWith("LF"));
+    const found = q !== "" ? withDist.filter(({ s }) => s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)) : anchor ? withDist : withDist.filter(({ s }) => p.homePrefixes.some((x) => s.id.startsWith(x)));
     return found.sort((a, b) => (a.dist !== null && b.dist !== null ? a.dist - b.dist : a.s.id.localeCompare(b.s.id))).slice(0, q !== "" ? 20 : 8);
   }, [items, q, anchor?.lat, anchor?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
   if (age === null) return <div className="navscreen"><NoData p={p} /></div>;

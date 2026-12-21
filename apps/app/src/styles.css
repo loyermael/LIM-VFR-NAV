@@ -1752,6 +1752,7 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
 .dd-cmo { margin-left: auto; }
 .dd-cty.open .dd-chead { border-bottom: var(--rule-line); }
 .dd-cbody { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+.dd-gaps { margin: 12px 0; }
 .dd-foot { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
 @media (max-width: 520px) { .dd-chead > .btn, .dd-chead > button:not(.dd-ctog) { flex: 1 1 100%; margin-left: var(--sp-3); } }
 .dl-tools .field { text-align: left; font: 500 var(--fs-16) var(--font-text); min-height: 48px; padding: 0 var(--sp-3); }

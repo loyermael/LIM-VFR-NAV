@@ -197,9 +197,13 @@ export function parseAwcTafs(raw: unknown): WxParseResult<Taf> {
   if (!Array.isArray(raw)) throw new Error("Export TAF invalide : un tableau était attendu");
   const items: Taf[] = [];
   let skipped = 0;
+  const seen = new Set<string>(); // le relais interroge deux zones qui se recouvrent : un même TAF ne compte qu'une fois
   for (const o of raw as Record<string, unknown>[]) {
     const station = str(o?.["icaoId"]);
     const fcsts = o?.["fcsts"];
+    const same = `${station}|${String(o?.["validTimeFrom"])}|${str(o?.["rawTAF"])}`;
+    if (station !== "" && seen.has(same)) continue;
+    seen.add(same);
     if (station === "" || !isNum(o["validTimeFrom"]) || !isNum(o["validTimeTo"]) || str(o["rawTAF"]) === "" || !Array.isArray(fcsts) || !inBounds(o["lat"], o["lon"])) { skipped++; continue; }
     const periods: TafPeriod[] = [];
     for (const f of fcsts as Record<string, unknown>[]) {

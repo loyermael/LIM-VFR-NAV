@@ -1,10 +1,10 @@
 /**
- * Activités aériennes sportives et récréatives de l'AIP France (ENR 5.5, SIA) : parachutage, voltige, aéromodélisme, treuillage.
+ * Activités aériennes sportives et récréatives de l'AIP (ENR 5.5 ; France : SIA, Espagne : ENAIRE) : parachutage, voltige, aéromodélisme, treuillage.
  * La carte OACI les dessine avec leur numéro de référence ; la couleur de l'aéromodélisme dépend de la hauteur.
  */
 import type { FeatureCollection } from "geojson";
 
-export type ActivityKind = "para" | "acro" | "glider" | "aeromodel" | "balloon" | "cable" | "freeflight" | "other";
+export type ActivityKind = "para" | "acro" | "glider" | "aeromodel" | "balloon" | "cable" | "freeflight" | "soaring" | "other";
 export interface Activity { readonly ref: string; readonly kind: ActivityKind; readonly name: string; readonly lat: number; readonly lon: number; readonly upper: string | null; readonly lower: string | null; readonly hours: string | null }
 export interface ActivityDataset {
   readonly id: "activities";
@@ -13,7 +13,7 @@ export interface ActivityDataset {
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const KINDS: readonly string[] = ["para", "acro", "glider", "aeromodel", "balloon", "cable", "freeflight", "other"];
+const KINDS: readonly string[] = ["para", "acro", "glider", "aeromodel", "balloon", "cable", "freeflight", "soaring", "other"];
 
 /** Lit le fichier du paquet ; une entrée mal formée est écartée. */
 export function parseActivities(raw: unknown, now: number): ActivityDataset {
@@ -48,6 +48,7 @@ export function activitySymbol(a: Pick<Activity, "kind" | "upper">): string | nu
     case "para": return "para";
     case "acro": return "acro";
     case "glider": return "glider";
+    case "soaring": return "glider"; // vol à voile sans treuillage annoncé (Espagne) : même symbole, sans la mention CABLE
     case "balloon": return "balloon";
     case "aeromodel": {
       const h = limitFeet(a.upper);
@@ -81,6 +82,9 @@ export function displayPosition(a: Pick<Activity, "name" | "lat" | "lon" | "kind
   return shiftedPosition(a.lat, a.lon, a.kind);
 }
 
+/** Numéro écrit sur la carte : l'AIP espagnole le fait précéder de quatre lettres de lieu (« LECMUAV164 » → « UAV164 ») ; la fiche garde la référence entière. */
+const shortRef = (ref: string): string => ref.replace(/^(LE|GC|GE)[A-Z]{2}(?=[A-Z]{3}\d)/, "");
+
 export function activitiesToGeoJSON(d: ActivityDataset, airfields: readonly { icao: string | null; position: { lat: number; lon: number } }[] = []): FeatureCollection {
   const features: FeatureCollection["features"] = [];
   for (const a of d.items) {
@@ -88,8 +92,8 @@ export function activitiesToGeoJSON(d: ActivityDataset, airfields: readonly { ic
     if (!sym) continue;
     features.push({
       type: "Feature", geometry: { type: "Point", coordinates: displayPosition(a, airfields) },
-      properties: { sym, kind: a.kind, ref: a.ref, onAd: /\((LF|LS)[A-Z0-9]{2}\)/.test(a.name), lbl: a.kind === "glider" ? `${a.ref}
-CABLE` : a.ref, cat: `Activité ${a.kind === "para" ? "de parachutage" : a.kind === "acro" ? "de voltige" : a.kind === "glider" ? "de treuillage (planeur)" : a.kind === "aeromodel" ? "d'aéromodélisme" : "aérienne"}`, name: a.name, upper: a.upper ?? "", lower: a.lower ?? "", hours: a.hours ?? "" },
+      properties: { sym, kind: a.kind, ref: a.ref, onAd: /\((LF|LS)[A-Z0-9]{2}\)|^\(AD/.test(a.name), lbl: a.kind === "glider" ? `${a.ref}
+CABLE` : shortRef(a.ref), cat: `Activité ${a.kind === "para" ? "de parachutage" : a.kind === "acro" ? "de voltige" : a.kind === "glider" ? "de treuillage (planeur)" : a.kind === "soaring" ? "de vol à voile" : a.kind === "balloon" ? "de ballon" : a.kind === "aeromodel" ? "d'aéromodélisme" : "aérienne"}`, name: a.name, upper: a.upper ?? "", lower: a.lower ?? "", hours: a.hours ?? "" },
     });
   }
   return { type: "FeatureCollection", features };
