@@ -57,3 +57,6 @@ Choix « Carte aéro (type OACI) » dans Calques > Fond : tuiles vectorielles Op
 Hors-ligne : tuiles gardées au fil de l'eau et par zone (Données > Fonds de carte > Carte aéro ; vecteur jusqu'au zoom 14, relief jusqu'au 12).
 Pas fait : points cotés critiques, repères isolés (châteaux, tours…), canaux navigables, routes en construction/tunnels, tracé exact de l'échangeur, teinte du bord de mer. Dépendance : service OpenFreeMap (gratuit, sans clé, sans garantie) ; une copie propre des tuiles reste possible plus tard.
 Licences : © contributeurs OpenStreetMap (ODbL) ; relief : Mapzen / AWS Open Data.
+
+## Agglomérations d'Espagne (21/12/2026)
+`agglo-es.json` : zones bâties d'OpenStreetMap ET contours officiels « Poblaciones » de l'IGN espagnol (CC BY 4.0) pour les localités de plus de 2 000 habitants, car OpenStreetMap n'a pas le centre de Séville, Palma ou Oviedo. Ordre : `fetch-ign-es-towns.py`, `build-agglomerations.py sortie.json -9.6 35.8 4.5 43.9 11 dossier`, puis `split-agglomerations.py brut.json dossier agglo-fr.json agglo-es.json` (raccord : le fichier français d'entrée doit être celui d'avant raccord, commit a5c39ae).

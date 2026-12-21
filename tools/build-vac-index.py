@@ -27,7 +27,7 @@ def current_cycle(today=None):
     return f"{d.day:02d}_{MONTHS[d.month - 1]}_{d.year}"
 
 def fetch(icao, cycle):
-    req = urllib.request.Request(BASE % (cycle, icao), headers={"User-Agent": "LIM-VFR-Nav-vac-index/0.1 (contact via GitHub loyermael/lim-vfr-nav-data)"})
+    req = urllib.request.Request(BASE % (cycle, icao), headers={"User-Agent": "vac-index/1.0"})
     for attempt in range(3):
         try:
             return urllib.request.urlopen(req, timeout=60).read()

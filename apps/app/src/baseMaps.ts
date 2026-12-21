@@ -25,7 +25,7 @@ export const BASE_MAPS: Readonly<Record<BaseMapId, BaseMapDef>> = {
 };
 
 export const IGN_ATTRIBUTION = "© IGN";
-export const AERO_ATTRIBUTION = "© contributeurs OpenStreetMap · OpenFreeMap · relief Mapzen/AWS";
+export const AERO_ATTRIBUTION = "© contributeurs OpenStreetMap · OpenFreeMap · relief Mapzen/AWS · villes d'Espagne : Poblaciones CC-BY 4.0 ign.es";
 /** Le relief (teintes hypsométriques) s'arrête au zoom 12 : au-delà, la tuile du zoom 12 est étirée. */
 export const AERO_DEM_MAX_ZOOM = 12;
 const AERO_TILEJSON = "https://tiles.openfreemap.org/planet";

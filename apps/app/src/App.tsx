@@ -37,7 +37,7 @@ import { useLink } from "./useLink";
 import { streamState } from "@lim/core";
 import { blobUrl, isPdf, useDocs } from "./docStore";
 import { renderPdfRegion } from "./pdfRender";
-import { downloadVacPages, loadVacIndex, vacsFor } from "./vacAuto";
+import { downloadPlain, downloadVacPages, indexMissing, loadVacIndex, plainFor, vacsFor } from "./vacAuto";
 import { imageCorners, pixelToLatLon } from "@lim/core";
 import { Logbook, ReplayBar, flightSubtitle, flightTitle, type ReplayState } from "./TracesScreens";
 import { useRecorder, type FlightContext } from "./trackStore";
@@ -869,8 +869,12 @@ export function App() {
     try {
       setBanner({ text: `VAC ${icao} : 0 %`, alert: false });
       const es = vacsFor(await loadVacIndex(), icao);
-      if (es.length === 0) { setBanner({ text: `VAC ${icao} : ${T("ad.vacNone")}`, alert: true }); open("docs"); return; }
-      const ds = await downloadVacPages(es, (done, total) => setBanner({ text: `VAC ${icao} : ${Math.floor((done / Math.max(1, total)) * 100)} %`, alert: false }));
+      const plain = es.length === 0 ? plainFor(icao) : [];
+      if (es.length === 0 && plain.length === 0 && indexMissing(icao)) throw new Error(T("ad.vacIndex"));
+      if (es.length === 0 && plain.length === 0) { setBanner({ text: `VAC ${icao} : ${T("ad.vacNone")}`, alert: true }); open("docs"); return; }
+      const progress = (done: number, total: number) => setBanner({ text: `VAC ${icao} : ${Math.floor((done / Math.max(1, total)) * 100)} %`, alert: false });
+      const ds = es.length > 0 ? await downloadVacPages(es, progress) : [];
+      for (const e of plain) ds.push(await downloadPlain(e, progress));
       // la première carte (approche à vue, sinon atterrissage) s'affiche ; l'autre reste disponible dans le menu du terrain (appui sur VAC)
       ds.forEach((d, i) => docs.put({ ...d, show: i === 0 ? "on" : "off" }));
       const d = ds[0];

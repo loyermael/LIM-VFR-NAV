@@ -4,25 +4,31 @@ Agglomérations de la carte OACI, calculées comme la légende : on réunit les 
 on les soude (fermeture morphologique), puis on classe chaque agglomération par sa largeur moyenne (4 x surface / périmètre) :
   moyenne : 1200 à 3600 m (jaune)    grande : plus de 3600 m (orange)    (en dessous : simple point, géré par l'application)
 
-  python tools/build-agglomerations.py sortie.json [ouest sud est nord] [zoom]
+  python tools/build-agglomerations.py sortie.json [ouest sud est nord] [zoom] [dossier de contours officiels]
+
+En Espagne, OpenStreetMap ne dessine pas le centre de plusieurs villes (Séville, Palma, Oviedo…) comme zone habitée : on ajoute alors les
+contours officiels de l'IGN espagnol, préparés par fetch-ign-es-towns.py.
 
 Sortie : {"format": "lim-nav-agglo", "items": [[classe(1 moyenne, 2 grande), [[lon, lat, ...] anneau extérieur]], ...]}  (coordonnées en 1/10000 de degré)
 Données OpenStreetMap (ODbL), via OpenFreeMap.
 """
 import json
 import math
+import os
 import sys
+import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import mapbox_vector_tile
-from shapely.geometry import Polygon, MultiPolygon, shape
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
-from shapely import affinity
 
-UA = {"User-Agent": "LIM-VFR-Nav-data/0.1 (GitHub loyermael/lim-vfr-nav-data)"}
+UA = {"User-Agent": "agglomerations-build/1.0"}
 CLASSES = {"residential", "commercial", "industrial", "retail"}
-LAT0 = 46.5
+# Latitude moyenne de la zone demandée (46,5° pour la France) : les largeurs restent justes plus au sud.
+LAT0 = (float(sys.argv[3]) + float(sys.argv[5])) / 2 if len(sys.argv) >= 6 else 46.5
 KX = 111320 * math.cos(math.radians(LAT0))
 KY = 111320
 CLOSE = float(__import__("os").environ.get("AGG_CLOSE", 130))  # on gonfle de CLOSE m (soude les zones à moins de 2 x CLOSE)
@@ -31,12 +37,16 @@ MARGIN = float(__import__("os").environ.get("AGG_MARGIN", 40))  # marge conserv�
 
 
 def http(url):
-    for _ in range(3):
+    for n in range(5):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30).read()
+        except urllib.error.HTTPError as e:
+            if e.code in (204, 404):
+                return None  # pas de tuile ici (pleine mer)
+            time.sleep(1 + n)
         except Exception:
-            pass
-    return None
+            time.sleep(1 + n)
+    raise RuntimeError("tuile non reçue : " + url)  # jamais un trou en silence
 
 
 def tile_xy(lon, lat, z):
@@ -59,8 +69,8 @@ def fetch(args):
         return (tx, ty, polys)
     try:
         layers = mapbox_vector_tile.decode(data)
-    except Exception:
-        return (tx, ty, polys)
+    except Exception as e:
+        raise RuntimeError(f"tuile illisible {z}/{tx}/{ty}") from e
     lay = layers.get("landuse")
     if not lay:
         return (tx, ty, polys)
@@ -103,15 +113,30 @@ def main():
             blocks.setdefault((tx // 6, ty // 6), []).extend(r)
     print(sum(len(v) for v in blocks.values()), "polygones en", len(blocks), "blocs", file=sys.stderr)
     # fermeture : on gonfle de CLOSE m (soude les zones proches), on fusionne bloc par bloc puis l'ensemble, puis on dégonfle en gardant MARGIN de marge
+    towns = sys.argv[7] if len(sys.argv) >= 8 else None
+    if towns:
+        n = 0
+        for name in os.listdir(towns):
+            if name == "liste.json" or not name.endswith(".json"):
+                continue
+            for ring in json.load(open(os.path.join(towns, name))):
+                if len(ring) < 4 or not (bbox[0] <= ring[0][0] <= bbox[2] and bbox[1] <= ring[0][1] <= bbox[3]):
+                    continue
+                p = Polygon([(lon * KX, lat * KY) for lon, lat in ring]).buffer(0).simplify(15)
+                if not p.is_empty:
+                    blocks.setdefault(tuple(v // 6 for v in tile_xy(ring[0][0], ring[0][1], z)), []).append(p)
+                    n += 1
+        print(n, "contours officiels ajoutés", file=sys.stderr)
     parts = []
     for k, v in blocks.items():
         if v:
             parts.append(unary_union([p.buffer(CLOSE, 2) for p in v]).simplify(25))
     merged = unary_union(parts)
-    merged = merged.buffer(-(CLOSE - MARGIN), 2)
-    # généralisation : ouverture (retire les ramifications étroites le long des routes) puis fermeture douce, comme le dessin cartographique de l'OACI
-    merged = merged.buffer(-OPEN, 2).buffer(OPEN + 150, 2).buffer(-150, 2)
-    geoms = list(merged.geoms) if isinstance(merged, MultiPolygon) else [merged]
+    # Généralisation : ouverture (retire les ramifications étroites le long des routes) puis fermeture douce, comme le dessin cartographique de l'OACI.
+    # Morceau par morceau (même résultat que d'un bloc, bien plus vite) : ils ne se touchent à nouveau qu'une fois regonflés, et sont alors réunis.
+    several = lambda g: list(g.geoms) if hasattr(g, "geoms") else [g]
+    grown = [g.buffer(-(CLOSE - MARGIN), 2).buffer(-OPEN, 2).buffer(OPEN + 150, 2) for g in several(merged)]
+    geoms = [h for g in several(unary_union([g for g in grown if not g.is_empty])) for h in several(g.buffer(-150, 2))]
     items = []
     for g in geoms:
         if g.is_empty or g.area < 1e5:
@@ -123,7 +148,7 @@ def main():
         cls = 2 if width > 3600 else 1
         ring = [[round(x / KX, 4), round(y / KY, 4)] for x, y in g.exterior.coords]
         items.append([cls, [c for pt in ring for c in pt]])
-    json.dump({"format": "lim-nav-agglo", "version": 1, "source": "OpenStreetMap (ODbL) via OpenFreeMap, calcul LIM", "items": items}, open(out, "w"), separators=(",", ":"))
+    json.dump({"format": "lim-nav-agglo", "version": 1, "source": "OpenStreetMap (ODbL) via OpenFreeMap" + (", Poblaciones CC-BY 4.0 ign.es" if towns else "") + ", calcul LIM", "items": items}, open(out, "w"), separators=(",", ":"))
     print(len(items), "agglomérations (", sum(1 for i in items if i[0] == 2), "grandes )", file=sys.stderr)
 
 

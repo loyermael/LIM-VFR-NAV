@@ -32,7 +32,7 @@ def main():
     if not path:
         url = f"https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_{folder}/FRANCE/ObstaclesDataZone1MFRANCE_{stamp}.xlsx"
         path = out + ".xlsx"
-        req = urllib.request.Request(url, headers={"User-Agent": "LIM-VFR-Nav-data/0.1 (GitHub loyermael/lim-vfr-nav-data)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "aip-data/1.0"})
         with open(path, "wb") as f:
             f.write(urllib.request.urlopen(req, timeout=120).read())
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)

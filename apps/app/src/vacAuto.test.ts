@@ -55,3 +55,38 @@ describe("plusieurs cartes par PDF", () => {
     expect(entryBySha(m, "a".repeat(64))?.page).toBe(1);
   });
 });
+
+describe("index espagnol (ENAIRE)", () => {
+  it("réunit les deux pays, garde l'éditeur, télécharge chaque PDF et rend aussi les cartes non calées", async () => {
+    const { loadVacIndex, vacsFor, downloadVacPages, plainFor, downloadPlain, indexMissing } = await import("./vacAuto");
+    const { sha256Hex } = await import("./dataPack");
+    const pdf = (n: string) => new TextEncoder().encode(`%PDF-${n}`);
+    const sha = async (n: string) => sha256Hex(pdf(n).buffer as ArrayBuffer);
+    const g = { ar: 60, ai: 0.5, ay: 59, tx: 0, ty: 0 };
+    const es = {
+      format: "lim-nav-vac-index", version: 1, publisher: "ENAIRE", filesBase: "https://y.test/es", cycle: "26_NOV_2026",
+      entries: [
+        entry({ icao: "LETO", sha256: await sha("b"), file: "LETO-2.pdf", title: "VAC 2", chartDate: "13 JUN 2024", georef: g }),
+        entry({ icao: "LETO", sha256: await sha("a"), file: "LETO-1.pdf", title: "VAC 1", chartDate: "13 JUN 2024", georef: g }),
+        entry({ icao: "LEPA", sha256: await sha("p"), file: "LEPA-LESJ.pdf", georef: g }), entry({ icao: "LESJ", sha256: await sha("p"), file: "LEPA-LESJ.pdf", georef: g }),
+      ],
+      manual: [{ icao: "LEAB", sha256: await sha("i"), file: "LEAB-1.pdf", bytes: 6, chartDate: null }, { icao: "LEXX", sha256: "faux", file: "../x.pdf" }],
+    };
+    const f = (async (u: string) => {
+      const s = String(u);
+      if (s.endsWith("vac/es.json")) return new Response(JSON.stringify(es));
+      if (s.endsWith("index.json")) return new Response("panne", { status: 500 });
+      const n = ({ "LETO-1.pdf": "a", "LETO-2.pdf": "b", "LEAB-1.pdf": "i" } as Record<string, string>)[s.split("/").pop() ?? ""];
+      return s.startsWith("https://y.test/es/") && n ? new Response(pdf(n)) : new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    const ix = await loadVacIndex("https://deux.test", f);
+    expect(vacsFor(ix, "LETO").map((e) => e.title)).toEqual(["VAC 1", "VAC 2"]);
+    expect([vacsFor(ix, "LEPA").length, vacsFor(ix, "LESJ").length]).toEqual([1, 1]);
+    expect([indexMissing("LFBI"), indexMissing("LEMD")]).toEqual([true, false]);
+    const docs = await downloadVacPages(vacsFor(ix, "LETO"), () => undefined, undefined, f);
+    expect(docs.map((d) => [d.name, d.sourceDate])).toEqual([["VAC LETO – VAC 1", "ENAIRE 13 JUN 2024"], ["VAC LETO – VAC 2", "ENAIRE 13 JUN 2024"]]);
+    expect(plainFor("LEXX")).toEqual([]);
+    const d = await downloadPlain(plainFor("LEAB")[0]!, () => undefined, undefined, f);
+    expect([d.sourceDate, d.georef, d.kind]).toEqual(["ENAIRE AIRAC 26 NOV 2026", null, "vac"]);
+  });
+});

@@ -428,18 +428,20 @@ function visibleCollection(fc: FeatureCollection, ceilingFL: number): FeatureCol
 }
 
 let aggloFileCache: Promise<GeoJSON.FeatureCollection | null> | null = null;
-/** Contours d'agglomérations de la France (fichier livré avec l'application) en GeoJSON. */
+/** Contours d'agglomérations de la France et de l'Espagne (fichiers livrés avec l'application) en GeoJSON ; un fichier illisible n'empêche pas l'autre. */
 function aggloFile(): Promise<GeoJSON.FeatureCollection | null> {
   aggloFileCache ??= (async () => {
-    try {
-      const o = (await (await fetch(`${import.meta.env.BASE_URL}agglo-fr.json`)).json()) as { items?: [number, number[]][] };
-      const features: GeoJSON.Feature[] = (o.items ?? []).map(([c, r]) => {
-        const ring: [number, number][] = [];
-        for (let i = 0; i + 1 < r.length; i += 2) ring.push([r[i]!, r[i + 1]!]);
-        return { type: "Feature", properties: { c }, geometry: { type: "Polygon", coordinates: [ring] } };
-      });
-      return { type: "FeatureCollection", features };
-    } catch { return null; }
+    const parts = await Promise.all(["fr", "es"].map(async (code) => {
+      try {
+        const o = (await (await fetch(`${import.meta.env.BASE_URL}agglo-${code}.json`)).json()) as { items?: [number, number[]][] };
+        return (o.items ?? []).map(([c, r]): GeoJSON.Feature => {
+          const ring: [number, number][] = [];
+          for (let i = 0; i + 1 < r.length; i += 2) ring.push([r[i]!, r[i + 1]!]);
+          return { type: "Feature", properties: { c }, geometry: { type: "Polygon", coordinates: [ring] } };
+        });
+      } catch { return []; }
+    }));
+    return { type: "FeatureCollection", features: parts.flat() };
   })();
   return aggloFileCache;
 }
@@ -1174,7 +1176,7 @@ export function MapView(props: MapViewProps) {
    * végétation vert pâle, agglomérations jaunes, autoroutes et routes brun-gris, voies ferrées noires, frontière rose. Données OpenStreetMap (OpenFreeMap) et relief Terrarium.
    */
   const agglo = useRef(new Map<string, GeoJSON.Feature>());
-  /** Points des agglomérations : petites (rond jaune + nom gris) et, aux petits zooms, villes (disque coloré). Les contours des moyennes et grandes viennent de public/agglo-fr.json (tools/build-agglomerations.py). */
+  /** Points des agglomérations : petites (rond jaune + nom gris) et, aux petits zooms, villes (disque coloré). Les contours des moyennes et grandes viennent de public/agglo-fr.json et agglo-es.json (tools/build-agglomerations.py). */
   function syncAglo() {
     const m = map.current;
     if (!m || !loaded.current || !m.getSource("aerob-agglo") || !m.getSource("aerob-v")) return;
@@ -1216,7 +1218,7 @@ export function MapView(props: MapViewProps) {
         m.removeSource("aerob-v");
         m.removeSource("aerob-dem");
         if (m.getSource("aerob-agglo")) m.removeSource("aerob-agglo");
-        if (m.getSource("aerob-agglo-fr")) m.removeSource("aerob-agglo-fr");
+        if (m.getSource("aerob-agglo-area")) m.removeSource("aerob-agglo-area");
         agglo.current.clear();
       }
       return;
@@ -1241,10 +1243,10 @@ export function MapView(props: MapViewProps) {
     m.addSource("aerob-agglo", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     const col = ["match", ["get", "kind"], "big", "#f8a000", "#fff200"];
     const poly = ["==", ["geometry-type"], "Polygon"];
-    // Contours des agglomérations moyennes (jaune) et grandes (orange) : calculés d'après les zones bâties (public/agglo-fr.json).
-    m.addSource("aerob-agglo-fr", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    add({ id: "aerob-agglo-poly", type: "fill", source: "aerob-agglo-fr", minzoom: 7, paint: { "fill-color": ["match", ["get", "c"], 2, "#f8a000", "#fff200"], "fill-opacity": 1, "fill-outline-color": "#b07400" } });
-    void aggloFile().then((fc) => { if (fc && m.getSource("aerob-agglo-fr")) (m.getSource("aerob-agglo-fr") as maplibregl.GeoJSONSource).setData(fc); });
+    // Contours des agglomérations moyennes (jaune) et grandes (orange) : calculés d'après les zones bâties (public/agglo-fr.json et agglo-es.json).
+    m.addSource("aerob-agglo-area", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    add({ id: "aerob-agglo-poly", type: "fill", source: "aerob-agglo-area", minzoom: 7, paint: { "fill-color": ["match", ["get", "c"], 2, "#f8a000", "#fff200"], "fill-opacity": 1, "fill-outline-color": "#b07400" } });
+    void aggloFile().then((fc) => { if (fc && m.getSource("aerob-agglo-area")) (m.getSource("aerob-agglo-area") as maplibregl.GeoJSONSource).setData(fc); });
     const pt = (k: string[]) => ["all", ["==", ["geometry-type"], "Point"], ["in", ["get", "kind"], ["literal", k]]];
     add({ id: "aerob-agglo-dot-low", type: "circle", source: "aerob-agglo", maxzoom: 7, filter: pt(["big", "mid"]) as never, paint: { "circle-color": col as never, "circle-radius": 4, "circle-stroke-color": "#6b5400", "circle-stroke-width": 0.8 } });
     add({ id: "aerob-agglo-dot-small", type: "circle", source: "aerob-agglo", minzoom: 9.2, filter: pt(["small"]) as never, paint: { "circle-color": "#fff200", "circle-radius": ["interpolate", ["linear"], ["zoom"], 9.2, 2.4, 12, 3.6], "circle-stroke-color": "#222222", "circle-stroke-width": 1 } });
