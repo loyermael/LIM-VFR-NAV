@@ -20,6 +20,8 @@ NOTAM français (SOFIA-Briefing, DGAC). Ces sites refusent d'être lus directeme
 
 `npx wrangler login`, `npx wrangler deploy`, puis `npx wrangler logout`, dans ce dossier.
 
+La liste des stations est dans `tools/weather-stations.mjs` (par zone, la source oublie des terrains). Pour la refaire : `node tools/build-weather-stations.mjs` suivi des fichiers de terrains du paquet, la copier dans `lim-nav-data/tools`, puis remettre le relais en ligne.
+
 ## Essayer sans compte
 
 `npm run essai` dans ce dossier, puis ouvrir http://localhost:8787. Tests : `npm test`.

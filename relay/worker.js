@@ -8,26 +8,30 @@
  * - Il ne reçoit, ne garde et ne transmet rien sur l'utilisateur (ni position, ni route, ni identifiant).
  * - Chaque partie porte l'heure où elle a VRAIMENT été téléchargée : l'app affiche l'âge exact, même si le relais ressert une copie.
  */
+import { chunks, stationsIn } from "../tools/weather-stations.mjs";
+
 const BASE = "https://aviationweather.gov/api/data";
-// Mêmes limites que tools/build-data-pack.mjs (France et abords). Sans « hours » : seulement le dernier METAR de chaque station (la source coupe à 400 lignes).
-const BOX = "41,-5.5,51.5,10";
-/** Espagne péninsulaire et Baléares, demandée à part à cause de cette limite. Une station des deux zones arrive deux fois : l'app ne garde que la dernière observation, et retire les TAF identiques. */
-const BOX_ES = "35,-10,44,5";
-const metar = (box) => `${BASE}/metar?bbox=${box}&format=json`;
-const taf = (box) => `${BASE}/taf?bbox=${box}&format=json`;
+// Stations demandées par leur code : par zone, la source en oublie sans le dire (63 METAR français sur 108). Mêmes limites que tools/build-data-pack.mjs.
+const FR = stationsIn([41, -5.5, 51.5, 10]);
+const ES = stationsIn([35, -10, 44, 5]).filter((c) => !FR.includes(c));
+/** Sans « hours » : un seul METAR par station, donc bien moins que les 400 lignes où la source coupe. */
+const LOT = 200;
+const ask = (kind, codes) => chunks(codes, LOT).map((c) => `${BASE}/${kind}?ids=${c.join()}&format=json`);
 /**
  * La source ne donne que le dernier TAF émis, souvent une heure avant qu'il commence : pendant cette heure, plus rien ne couvrirait
  * « maintenant ». On demande donc aussi le TAF connu 70 min plus tôt ; l'app choisit celui qui couvre l'heure voulue.
  */
 const PREVIOUS_TAF_MS = 70 * 60_000;
-/** Adresses de chaque partie : la première est indispensable, les suivantes sont un complément. */
+/** Adresses de chaque partie : « main » est indispensable (France), « extra » est un complément (Espagne, TAF précédents). */
 const SOURCES = {
-  metar: () => [metar(BOX), metar(BOX_ES)],
+  metar: () => ({ main: ask("metar", FR), extra: ask("metar", ES) }),
   taf: (nowMs) => {
     const before = `&date=${new Date(nowMs - PREVIOUS_TAF_MS).toISOString().slice(0, 19)}Z`;
-    return [taf(BOX), `${taf(BOX)}${before}`, taf(BOX_ES), `${taf(BOX_ES)}${before}`];
+    const main = ask("taf", FR);
+    const es = ask("taf", ES);
+    return { main, extra: [...es, ...[...main, ...es].map((u) => u + before)] };
   },
-  sigmet: () => [`${BASE}/isigmet?format=json`],
+  sigmet: () => ({ main: [`${BASE}/isigmet?format=json`], extra: [] }),
 };
 /** La source demande de ne pas l'appeler trop souvent : une copie de moins de 5 min est resservie. */
 export const FRESH_MS = 5 * 60_000;
@@ -66,8 +70,8 @@ export function createRelay({ fetchFn = (...a) => fetch(...a), now = () => Date.
     if (have && now() - have.at < FRESH_MS) return have;
     try {
       const at = now();
-      const [main, ...extra] = SOURCES[name](at);
-      const texts = await Promise.all([getArray(main), ...extra.map((u) => getArray(u).catch(() => "[]"))]);
+      const { main, extra } = SOURCES[name](at);
+      const texts = await Promise.all([...main.map(getArray), ...extra.map((u) => getArray(u).catch(() => "[]"))]);
       const fresh = { at, text: `[${texts.map((t) => t.slice(1, -1).trim()).filter(Boolean).join(",")}]` };
       kept.set(name, fresh);
       return fresh;
