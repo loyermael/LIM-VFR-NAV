@@ -1,6 +1,6 @@
 # Comptes et synchronisation (21/12/2026)
 
-État : serveur et base (Europe de l'Ouest) installés le 21/12/2026 ; il manque le secret `RESEND_API_KEY` et un essai réel. Appli **pas ouverte aux pilotes** (branche `comptes`, à fusionner après l'essai).
+État : en ligne depuis le 21/12/2026 (serveur, base en Europe de l'Ouest, envoi des codes vérifié par le propriétaire). Reste : essai entre ses vrais appareils, puis invitation des pilotes.
 
 - **Serveur** : `compte/` (Cloudflare Worker + base D1), adresse prévue `https://nav-compte.lim-technologies.fr`. Pas de mot de passe : code à 6 chiffres par e-mail (Resend), valable 10 minutes, 5 essais, usage unique, lié à l'appareil qui l'a demandé.
 - **Cloisonnement** : le compte vient toujours du jeton de connexion, jamais d'un identifiant envoyé par l'appli. Jetons et codes gardés sous forme d'empreinte. Session fermée après un an sans usage.
