@@ -8,8 +8,8 @@ import { clearSyncStatus, SyncError, type Remote } from "./syncEngine";
  */
 const env = import.meta.env as Record<string, string | undefined>;
 export const ACCOUNT_URL = env["VITE_ACCOUNT_URL"] ?? "https://nav-compte.lim-technologies.fr";
-/** Adresse affichée dans « Tes données » ; à fournir par le propriétaire avant la mise en ligne. */
-export const ACCOUNT_CONTACT = "";
+/** Adresse affichée dans « Tes données » (redirection OVH vers la boîte du propriétaire). */
+export const ACCOUNT_CONTACT: string = "contact@lim-technologies.fr";
 
 export interface Account { readonly token: string; readonly id: string; readonly email: string }
 export interface PendingCode { readonly email: string; readonly request: string; readonly at: number }

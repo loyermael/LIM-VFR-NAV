@@ -12,7 +12,7 @@
 
 ## Mise en ligne (avec l'accord du propriétaire)
 1. Propriétaire : compte Resend, domaine d'envoi `compte.lim-technologies.fr` (enregistrements DNS sur ce sous-domaine seulement, messagerie OVH non touchée), clé d'envoi limitée à ce domaine.
-2. `ACCOUNT_CONTACT` dans `account.ts` : adresse de contact affichée aux pilotes.
+2. Fait : `ACCOUNT_CONTACT` = `contact@lim-technologies.fr` (redirection OVH ; réception à vérifier).
 3. `wrangler d1 create lim-nav-compte`, reporter `database_id` dans `compte/wrangler.toml`, `wrangler d1 migrations apply lim-nav-compte --remote`, `wrangler deploy`.
 4. Propriétaire : poser lui-même le secret `RESEND_API_KEY`.
 5. Essayer avec une vraie adresse, puis seulement fusionner `comptes` dans `master` (l'appli se publie alors toute seule).
