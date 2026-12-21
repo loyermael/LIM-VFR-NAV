@@ -9,7 +9,7 @@ routes = [{ pattern = "nav-compte.lim-technologies.fr", custom_domain = true }]
 [[d1_databases]]
 binding = "DB"
 database_name = "lim-nav-compte"
-database_id = "A-REMPLIR-A-LA-CREATION"
+database_id = "20ffbe92-6b19-425f-b4ad-0c96c23c122a"
 migrations_dir = "migrations"
 
 # Secret à poser par le propriétaire : RESEND_API_KEY.
