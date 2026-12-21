@@ -8,6 +8,7 @@ import { DOC_KINDS, isPdf, newDoc, type DocKind, type DocRecord } from "./docSto
 import { RENDER_SCALE, imageSize, renderPdfPage } from "./pdfRender";
 import { Section } from "./Section";
 import { autoGeoreference, loadVacIndex } from "./vacAuto";
+import { DocReader } from "./DocReader";
 import { loadRecent, pushRecent, replacedIds, routeAirfields, type RouteRole } from "./docLibrary";
 
 const KIND_KEYS: Record<DocKind, Key> = { vac: "dc.kind.vac", aip: "dc.kind.aip", sup: "dc.kind.sup", other: "dc.kind.other" };
@@ -15,7 +16,7 @@ const KIND_KEYS: Record<DocKind, Key> = { vac: "dc.kind.vac", aip: "dc.kind.aip"
 interface Rendered { readonly url: string; readonly blob: Blob; readonly width: number; readonly height: number; readonly pages: number }
 
 /** Rend la page demandée d'un document (PDF via pdf.js, image telle quelle). */
-function useRendered(doc: DocRecord, page: number) {
+function useRendered(doc: DocRecord, page: number | null) {
   const [r, setR] = useState<Rendered | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -23,6 +24,7 @@ function useRendered(doc: DocRecord, page: number) {
     let url: string | null = null;
     setR(null);
     setError(null);
+    if (page === null) return;
     (async () => {
       try {
         if (isPdf(doc)) {
@@ -201,12 +203,11 @@ function Calibrator(p: { lang: Lang; doc: DocRecord; airfield: Airfield | null; 
 function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boolean; airfields: readonly Airfield[]; onPut: (d: DocRecord) => void; onRemove: (id: string) => void; onBack: () => void }) {
   const T = (k: Key) => t(p.lang, k);
   const d = p.doc;
-  const [page, setPage] = useState(d.georef?.page ?? 1);
-  const [zoom, setZoom] = useState(1);
-  const [mode, setMode] = useState<"view" | "calibrate">("view");
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(d.georef || d.kind !== "vac" ? [] : ["geo"]));
+  const [page, setPage] = useState(1);
+  const [mode, setMode] = useState<"view" | "info" | "calibrate">("view");
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(d.georef || d.kind !== "vac" ? ["info"] : ["geo"]));
   const toggle = (id: string) => setOpen((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const { r, error } = useRendered(d, page);
+  const { r, error } = useRendered(d, mode === "calibrate" ? page : null);
   const [autoBusy, setAutoBusy] = useState(false);
   const [autoMsg, setAutoMsg] = useState<{ text: string; error: boolean } | null>(null);
   const runAuto = async () => {
@@ -225,7 +226,7 @@ function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boo
   const g = d.georef;
   const metrics = g ? georefMetrics(g.georef, g.width, g.height) : null;
   return (
-    <div className="navscreen">
+    <div className="navscreen docview">
       <div className="docbar">
         {p.closeOnly
           ? <button aria-label={T("dl.close")} title={T("dl.close")} onClick={p.onBack}><Icon name="x" size={20} /></button>
@@ -235,22 +236,14 @@ function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boo
       <p className="muted small lc-meta">{T(KIND_KEYS[d.kind])}{d.sourceDate ? ` · ${d.sourceDate}` : ""}{g && <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("dc.geo.badge")}</span>}</p>
       {p.old && <p className="stat-caution small infonote" role="status"><Icon name="diamond-alert" size={16} />{T("dl.oldDoc")}</p>}
 
-      {error && <p className="error" role="alert">{T("dc.renderError")} : {error}</p>}
-      {!r && !error && <p className="muted">{T("dc.rendering")}</p>}
-      {r && mode === "view" && (
-        <>
-          <div className="choices">
-            {r.pages > 1 && (
-              <>
-                <button disabled={page <= 1} aria-label={T("pager.prev")} title={T("pager.prev")} onClick={() => setPage(page - 1)}><Icon name="chevron-left" size={20} /></button>
-                <span className="mono">{page} / {r.pages}</span>
-                <button disabled={page >= r.pages} aria-label={T("pager.next")} title={T("pager.next")} onClick={() => setPage(page + 1)}><Icon name="chevron-right" size={20} /></button>
-              </>
-            )}
-            <ZoomBar zoom={zoom} onZoom={setZoom} />
-          </div>
-          <ChartImage r={r} zoom={zoom} alt={d.name} />
-
+      {mode === "view" && (
+        <DocReader lang={p.lang} doc={d} onPage={setPage}>
+          <button className="has-icon" onClick={() => setMode("info")}><Icon name="ellipsis" size={20} />{T("rd.more")}</button>
+        </DocReader>
+      )}
+      {mode === "info" && (
+        <div className="docpanel">
+          <div className="choices"><button className="has-icon" onClick={() => setMode("view")}><Icon name="arrow-left" size={20} />{T("rd.backDoc")}</button></div>
           <Section plain id="info" title={T("dc.info")} ok open={open.has("info")} onToggle={toggle}>
             <label className="numfield"><span>{T("nav.name")}</span><input className="field" defaultValue={d.name} key={`${d.id}-n`} onBlur={(e) => e.target.value.trim() && p.onPut({ ...d, name: e.target.value.trim() })} /></label>
             <div className="choices">
@@ -276,18 +269,22 @@ function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boo
             {autoMsg && <p className={autoMsg.error ? "error" : "muted small"} role="status">{autoMsg.text}</p>}
             <div className="choices">
               {!g && isPdf(d) && <button disabled={autoBusy} onClick={runAuto}>{autoBusy ? T("dp.checking") : T("va.auto")}</button>}
-              <button className={g ? undefined : undefined} onClick={() => setMode("calibrate")}>{g ? T("dc.geo.redo") : T("dc.geo.start")}</button>
+              <button onClick={() => setMode("calibrate")}>{g ? `${T("dc.geo.redo")} (${T("rd.page")} ${page})` : `${T("dc.geo.start")} (${T("rd.page")} ${page})`}</button>
               {g && <button onClick={() => p.onPut({ ...d, georef: null })}>{T("dc.geo.remove")}</button>}
             </div>
           </Section>
-        </>
+          <div className="choices">
+            <ConfirmButton label={T("nav.delete")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => { p.onRemove(d.id); p.onBack(); }} />
+          </div>
+        </div>
       )}
-      {r && mode === "calibrate" && (
-        <Calibrator lang={p.lang} doc={d} airfield={(d.icao && p.airfields.find((x) => x.icao === d.icao)) || null} r={r} page={page} onCancel={() => setMode("view")} onSave={(nd) => { p.onPut(nd); setMode("view"); }} />
+      {mode === "calibrate" && (
+        <div className="docpanel">
+          {error && <p className="error" role="alert">{T("dc.renderError")} : {error}</p>}
+          {!r && !error && <p className="muted">{T("dc.rendering")}</p>}
+          {r && <Calibrator lang={p.lang} doc={d} airfield={(d.icao && p.airfields.find((x) => x.icao === d.icao)) || null} r={r} page={page} onCancel={() => setMode("info")} onSave={(nd) => { p.onPut(nd); setMode("view"); }} />}
+        </div>
       )}
-      <div className="choices">
-        <ConfirmButton label={T("nav.delete")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => { p.onRemove(d.id); p.onBack(); }} />
-      </div>
     </div>
   );
 }

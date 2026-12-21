@@ -1757,3 +1757,20 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
 .dl-tools .field { text-align: left; font: 500 var(--fs-16) var(--font-text); min-height: 48px; padding: 0 var(--sp-3); }
 .dl-fhead, .dl-row { font-family: var(--font-text); font-stretch: normal; text-transform: none; letter-spacing: 0; font-size: var(--fs-16); }
 .dl-fhead .dl-nm { font-weight: 500; }
+
+/* ---------- Lecteur de document : pages à la suite, zoom ---------- */
+.screen:has(.docview) { overflow: hidden; }
+.navscreen.docview { display: flex; flex-direction: column; flex: 1; min-height: 0; max-width: none; padding-bottom: 0; gap: var(--sp-2); }
+.dl-viewcol:has(.docview) { display: flex; flex-direction: column; overflow: hidden; }
+.docview .lc-meta, .docview .infonote { margin: 0; }
+.reader { flex: 1; min-height: 0; display: flex; flex-direction: column; border: var(--rule-line); background: var(--paper-2); }
+.rbox { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; -webkit-user-select: none; user-select: none; }
+.rpages { display: grid; justify-items: center; width: max-content; min-width: 100%; box-sizing: border-box; }
+.rpage { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); display: grid; place-items: center; }
+.rpage img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; pointer-events: none; }
+.rnum { color: var(--hair); font-size: var(--fs-24); }
+.rwait { padding: var(--sp-4); }
+.rbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border-top: var(--rule-line); background: var(--field); }
+.rbar .rfit { min-width: 120px; }
+.rbar .rspace { flex: 1; }
+.docpanel { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--sp-3); padding-bottom: var(--sp-4); }
