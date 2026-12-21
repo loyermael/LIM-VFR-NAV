@@ -1,0 +1,37 @@
+# Publie l'app sur https://nav.lim-technologies.fr. Ne fait rien tant que le secret CLOUDFLARE_API_TOKEN n'existe pas (docs/hebergement.md).
+name: Publier sur Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["apps/app/**", "packages/core/**", "cloudflare/**", ".github/workflows/cloudflare.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PRET: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - if: env.PRET != 'true'
+        run: echo "::notice::Secret CLOUDFLARE_API_TOKEN absent, rien n'est publié."
+      - if: env.PRET == 'true'
+        uses: actions/checkout@v4
+      - if: env.PRET == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - if: env.PRET == 'true'
+        run: npm ci
+      - if: env.PRET == 'true'
+        run: npm run build -w @lim/app
+        env:
+          VITE_DATA_URL: https://nav-data.lim-technologies.fr
+      - if: env.PRET == 'true'
+        run: npx --yes wrangler@4 deploy --config cloudflare/wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

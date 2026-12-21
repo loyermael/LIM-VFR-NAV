@@ -1,0 +1,9 @@
+# Site de l'app : fichiers statiques sur https://nav.lim-technologies.fr (voir docs/hebergement.md).
+name = "lim-nav"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "nav.lim-technologies.fr", custom_domain = true }]
+
+[assets]
+directory = "../apps/app/dist"
