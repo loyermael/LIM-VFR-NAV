@@ -5,11 +5,14 @@ import { BackupError, backupStatus, exportBackup, importBackup, loadLastBackup, 
 import { requestPersistence } from "./opfs";
 import { downloadFile } from "./download";
 import { SyncPanel } from "./SyncPanel";
+import { AccountPanel } from "./AccountPanel";
+import { loadAccount } from "./account";
 
-/** Réglages « Sauvegarde » : copier ses routes, avions, traces et réglages d'un appareil à l'autre, sans serveur. */
+/** Réglages « Compte » : compte facultatif, puis copie par fichier de ses routes, avions, traces et réglages d'un appareil à l'autre, sans serveur. */
 export function BackupPanel(p: { lang: Lang }) {
   const T = (k: Key) => t(p.lang, k);
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
+  const [connected, setConnected] = useState(() => loadAccount() !== null);
   const [lastMs, setLastMs] = useState<number | null>(loadLastBackup);
   /** Stockage protégé : null = inconnu (navigateur sans cette fonction). */
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -21,7 +24,8 @@ export function BackupPanel(p: { lang: Lang }) {
   const st = backupStatus(lastMs, Date.now());
   return (
     <div>
-      <SyncPanel lang={p.lang} />
+      <AccountPanel lang={p.lang} onAccount={setConnected} />
+      {!connected && <SyncPanel lang={p.lang} />}
       <h3>{T("bk.title")}</h3>
       <div className={`bk-state ${st.level === "ok" && persisted !== false ? "ok" : "warn"}`} role="status">
         <p><b>{T("bk.last")} :</b> {st.level === "never" ? T("bk.never") : `${new Date(lastMs as number).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")} (${st.days} ${T("bk.days")})`}</p>

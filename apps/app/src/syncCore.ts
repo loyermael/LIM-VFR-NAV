@@ -2,7 +2,8 @@
  * Synchronisation entre appareils : un document JSON unique (routes, avions, suppressions, quelques réglages) fusionné enregistrement par enregistrement.
  * Fonctions pures (testées). Règle : pour un même identifiant, la version la plus récente (`updatedAt`) gagne ; une suppression gagne sur une version
  * plus ancienne qu'elle, une modification postérieure à la suppression redonne vie à l'enregistrement.
- * Hors périmètre : traces GPS (volumineuses), clés d'accès (NOTAM…), unités et thème (propres à chaque appareil).
+ * À dates égales, un réglage du service distant (`b`) l'emporte : un appareil neuf prend les réglages du compte.
+ * Hors périmètre : traces GPS et documents (volumineux), clés d'accès (NOTAM…), QNH, calage et source d'altitude (propres à chaque appareil).
  */
 export const SYNC_FORMAT = "lim-vfr-nav-sync";
 export const TOMBSTONE_TTL_MS = 90 * 86_400_000;
@@ -11,10 +12,13 @@ export interface SyncRecord { readonly id: string; readonly updatedAt: number }
 export type SyncStore = "routes" | "aircraft";
 export const SYNC_STORES = ["routes", "aircraft"] as const satisfies readonly SyncStore[];
 export type Tombstones = Readonly<Record<SyncStore, Readonly<Record<string, number>>>>;
-/** Réglage horodaté : `value` est copié tel quel (charges par avion, plan de carburant). */
+/** Réglage horodaté : `value` est copié tel quel (charges par avion, plan de carburant, texte brut des réglages d'affichage). */
 export interface StampedValue { readonly ts: number; readonly value: unknown }
-export type SettingKey = "loads" | "plan";
-export const SETTING_KEYS = ["loads", "plan"] as const satisfies readonly SettingKey[];
+/** Réglages d'affichage et de saisie : gardés comme le texte brut de leur clé de stockage. */
+export const PREF_KEYS = ["units", "theme", "figures", "barSet", "mapLight", "baseMap", "airspaces", "flightProfile", "perf", "cruiseAlt", "aircraftSort"] as const;
+export type PrefKey = (typeof PREF_KEYS)[number];
+export type SettingKey = "loads" | "plan" | PrefKey;
+export const SETTING_KEYS = ["loads", "plan", ...PREF_KEYS] as const satisfies readonly SettingKey[];
 
 export interface SyncDoc {
   readonly format: typeof SYNC_FORMAT;
@@ -83,7 +87,7 @@ function mergeStore(a: readonly SyncRecord[], b: readonly SyncRecord[], tombs: R
   return { records: records.sort((x, y) => x.id.localeCompare(y.id)), tombs: outTombs };
 }
 
-/** Fusionne deux documents (commutatif sauf égalité exacte de dates, où `a` l'emporte) et purge les suppressions de plus de 90 jours. */
+/** Fusionne deux documents (commutatif sauf égalité exacte de dates : `a` l'emporte pour un enregistrement, `b` pour un réglage) et purge les suppressions de plus de 90 jours. */
 export function mergeSync(a: SyncDoc, b: SyncDoc, now: number): SyncDoc {
   const union = (s: SyncStore): Record<string, number> => {
     const out: Record<string, number> = { ...b.tombstones[s] };
@@ -96,7 +100,7 @@ export function mergeSync(a: SyncDoc, b: SyncDoc, now: number): SyncDoc {
   const settings: Partial<Record<SettingKey, StampedValue>> = {};
   for (const k of SETTING_KEYS) {
     const x = a.settings[k], y = b.settings[k];
-    const pick = x && y ? (y.ts > x.ts ? y : x) : (x ?? y);
+    const pick = x && y ? (y.ts >= x.ts ? y : x) : (x ?? y);
     if (pick) settings[k] = pick;
   }
   return { format: SYNC_FORMAT, version: 1, updatedAt: Math.max(a.updatedAt, b.updatedAt), routes: r.records, aircraft: ac.records, tombstones: { routes: r.tombs, aircraft: ac.tombs }, settings };
@@ -130,7 +134,7 @@ export function changesToApply(local: SyncDoc, merged: SyncDoc): LocalChanges {
   const settings: Partial<Record<SettingKey, StampedValue>> = {};
   for (const k of SETTING_KEYS) {
     const m = merged.settings[k], l = local.settings[k];
-    if (m && (!l || m.ts > l.ts)) settings[k] = m;
+    if (m && (!l || m.ts > l.ts || (m.ts === l.ts && JSON.stringify(m.value) !== JSON.stringify(l.value)))) settings[k] = m;
   }
   return { put, remove, settings };
 }

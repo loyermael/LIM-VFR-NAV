@@ -1,4 +1,5 @@
-import { changesToApply, emptyDoc, hasChanges, mergeSync, parseSyncDoc, sameContent, SyncFormatError, type LocalChanges, type SyncDoc } from "./syncCore";
+import { parseSyncDoc, SyncFormatError, type SyncDoc } from "./syncCore";
+import { clearSyncStatus, SyncError, syncWith, type LocalDeps, type SyncResult } from "./syncEngine";
 
 /**
  * Synchronisation par un dépôt GitHub PRIVÉ : un fichier JSON unique, lu et écrit avec l'API « contenus » de GitHub.
@@ -8,7 +9,6 @@ import { changesToApply, emptyDoc, hasChanges, mergeSync, parseSyncDoc, sameCont
 export interface GhConfig { readonly repo: string; readonly token: string; readonly path: string }
 
 const CONFIG_KEY = "syncMeta.github";
-const STATUS_KEY = "syncMeta.status";
 export const DEFAULT_PATH = "lim-vfr-nav-sync.json";
 export const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 /** « compte/depot » à partir d'une saisie libre (adresse complète acceptée) ; null si ce n'en est pas un. */
@@ -19,8 +19,6 @@ export function normalizeRepo(input: string): string | null {
 /** Au-delà, l'API « contenus » ne sert plus le fichier en JSON : on prévient avant. */
 export const MAX_BYTES = 900_000;
 
-export class SyncError extends Error {}
-
 export function loadGhConfig(): GhConfig | null {
   try {
     const o = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "null") as Partial<GhConfig> | null;
@@ -28,13 +26,7 @@ export function loadGhConfig(): GhConfig | null {
   } catch { return null; }
 }
 export const saveGhConfig = (c: GhConfig): void => { try { localStorage.setItem(CONFIG_KEY, JSON.stringify(c)); } catch { /* stockage bloqué */ } };
-export const clearGhConfig = (): void => { try { localStorage.removeItem(CONFIG_KEY); localStorage.removeItem(STATUS_KEY); } catch { /* stockage bloqué */ } };
-
-export interface SyncStatus { readonly at: number; readonly error: string | null }
-export const loadSyncStatus = (): SyncStatus | null => {
-  try { const o = JSON.parse(localStorage.getItem(STATUS_KEY) ?? "null") as SyncStatus | null; return o && typeof o.at === "number" ? o : null; } catch { return null; }
-};
-const saveSyncStatus = (s: SyncStatus): void => { try { localStorage.setItem(STATUS_KEY, JSON.stringify(s)); } catch { /* stockage bloqué */ } };
+export const clearGhConfig = (): void => { try { localStorage.removeItem(CONFIG_KEY); } catch { /* stockage bloqué */ } clearSyncStatus(); };
 
 /** UTF-8 → base64 et retour (l'API GitHub échange le contenu en base64, avec des retours à la ligne). */
 export function toBase64(s: string): string {
@@ -93,43 +85,13 @@ async function putRemote(cfg: GhConfig, doc: SyncDoc, sha: string | null, f: Fet
   return "ok";
 }
 
-export interface SyncDeps {
-  readLocal: () => Promise<SyncDoc>;
-  apply: (changes: LocalChanges, merged: SyncDoc) => Promise<void>;
-  now: () => number;
-  fetchFn?: FetchFn;
-}
-export interface SyncResult { readonly pushed: boolean; readonly applied: boolean; readonly merged: SyncDoc }
+export interface SyncDeps extends LocalDeps { fetchFn?: FetchFn }
 
-/**
- * Un tour de synchronisation : lit l'état distant, fusionne avec l'appareil, envoie le résultat s'il diffère, puis (si `apply`) met l'appareil à jour.
- * `apply: false` (synchro automatique pendant l'usage) n'envoie que la fusion : l'appareil ne change qu'au démarrage suivant ou sur demande,
- * pour ne jamais modifier une route sous les yeux du pilote en vol.
- */
-export async function syncNow(cfg: GhConfig, opts: { apply: boolean }, deps: SyncDeps): Promise<SyncResult> {
+/** Un tour de synchronisation avec le dépôt GitHub (voir `syncWith`). */
+export function syncNow(cfg: GhConfig, opts: { apply: boolean }, deps: SyncDeps): Promise<SyncResult> {
   const f = deps.fetchFn ?? ((...a: Parameters<FetchFn>) => fetch(...a));
-  try {
-    let pushed = false;
-    let merged: SyncDoc = emptyDoc(deps.now());
-    let local = await deps.readLocal();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { doc: remote, sha } = await getRemote(cfg, f);
-      merged = remote ? mergeSync(local, remote, deps.now()) : mergeSync(local, emptyDoc(deps.now()), deps.now());
-      if (remote && sameContent(remote, merged)) break;
-      const r = await putRemote(cfg, { ...merged, updatedAt: deps.now() }, sha, f);
-      if (r === "ok") { pushed = true; break; }
-      if (attempt === 2) throw new SyncError("Conflit d'écriture répété : réessaie dans un instant.");
-      local = await deps.readLocal();
-    }
-    let applied = false;
-    if (opts.apply) {
-      const changes = changesToApply(local, merged);
-      if (hasChanges(changes)) { await deps.apply(changes, merged); applied = true; }
-    }
-    saveSyncStatus({ at: deps.now(), error: null });
-    return { pushed, applied, merged };
-  } catch (e) {
-    saveSyncStatus({ at: deps.now(), error: e instanceof Error ? e.message : String(e) });
-    throw e;
-  }
+  return syncWith({
+    get: async () => { const { doc, sha } = await getRemote(cfg, f); return { doc, version: sha }; },
+    put: (doc, sha: string | null) => putRemote(cfg, doc, sha, f),
+  }, opts, deps, "Conflit d'écriture répété : réessaie dans un instant.");
 }

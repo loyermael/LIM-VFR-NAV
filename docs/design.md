@@ -135,3 +135,4 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - Une carte calée par l'index du SIA ou d'ENAIRE est toujours rangée en VAC (un type resté sur « Autre » est réparé à l'ouverture de Docs).
 - Document ouvert : une seule ligne fine au-dessus (fermer, titre, type et date, « Infos et calage »), et les boutons de zoom posés en bas sur le document : la page prend toute la hauteur.
 - Écran large, document ouvert : la ligne de titre « Docs » est masquée, le document commence sous la barre d'outils.
+- **Compte** (Réglages, dernier onglet, `AccountPanel.tsx`) : facultatif, jamais proposé ailleurs ni au démarrage. Une étape à la fois : e-mail, code, connecté. Les actions rares (tout déconnecter, supprimer) sont repliées dans « Tes données ». Les réglages reçus d'un autre appareil, thème compris, ne s'appliquent qu'à l'ouverture ou sur « Synchroniser maintenant », jamais en plein vol.

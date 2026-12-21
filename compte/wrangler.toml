@@ -1,0 +1,21 @@
+# Serveur des comptes : https://nav-compte.lim-technologies.fr (voir docs/comptes.md).
+name = "lim-nav-compte"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "nav-compte.lim-technologies.fr", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lim-nav-compte"
+database_id = "A-REMPLIR-A-LA-CREATION"
+migrations_dir = "migrations"
+
+# Secret à poser par le propriétaire : RESEND_API_KEY.
+[vars]
+EXPEDITEUR = "L!M VFR Nav <code@compte.lim-technologies.fr>"
+
+# Aucun journal des visites.
+[observability]
+enabled = false

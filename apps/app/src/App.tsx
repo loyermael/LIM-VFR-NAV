@@ -1101,7 +1101,19 @@ export function App() {
   useEffect(() => { void requestPersistence(); }, []);
   // Synchronisation entre appareils (si réglée) : réception à l'ouverture, envoi après chaque modification.
   useEffect(() => {
-    const onApplied = () => { loadRoutes().then(setRoutes).catch(() => undefined); };
+    const onApplied = () => {
+      loadRoutes().then(setRoutes).catch(() => undefined);
+      // réglages reçus d'un autre appareil
+      setPrefs(loadUnitPrefs());
+      setTheme(loadTheme());
+      setBarSet(loadBarSet());
+      setFiguresColor(loadFiguresColor());
+      setPerf(loadPerf());
+      setMapLightState(loadMapLight());
+      setBasePrefsState(loadBasePrefs());
+      setFlightProfileState(loadFlightProfile());
+      setVisibleGroups(loadVisibleGroups());
+    };
     window.addEventListener(DATA_APPLIED_EVENT, onApplied);
     const stop = startAutoSync();
     return () => { window.removeEventListener(DATA_APPLIED_EVENT, onApplied); stop(); };
