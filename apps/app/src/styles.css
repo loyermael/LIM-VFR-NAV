@@ -41,6 +41,13 @@ button[aria-busy='true'] { cursor: progress; opacity: 0.7; }
 .warning .kicker { font-family: var(--font-mono); font-size: var(--fs-14); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; border-top: var(--rule-heavy); padding-top: var(--sp-2); }
 .warning h1 { font-family: var(--font-display); font-stretch: var(--stretch-display); font-weight: 800; font-size: var(--fs-64); line-height: 1.05; margin: 0; text-transform: uppercase; }
 .warning p { font-size: var(--fs-20); margin: 0; }
+.install h1 { font-size: clamp(36px, 10vw, var(--fs-64)); }
+.install p.small { font-size: var(--fs-16); }
+.inst-steps { margin: 0; padding: 0; list-style: none; counter-reset: inst; display: grid; gap: var(--sp-3); font-size: var(--fs-16); }
+@media (min-width: 601px) { .install .inst-steps { font-size: var(--fs-20); } }
+@media (max-width: 600px) { .install { gap: var(--sp-3); padding-top: calc(var(--sp-4) + env(safe-area-inset-top)); } .install p { font-size: var(--fs-16); } .install p.small { font-size: var(--fs-14); } .install .inst-steps { gap: var(--sp-2); } .install .inst-steps li { padding-top: var(--sp-2); } }
+.inst-steps li { counter-increment: inst; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--sp-2); border-top: var(--rule-hair); padding-top: var(--sp-3); }
+.inst-steps li::before { content: counter(inst); font-family: var(--font-mono); font-weight: 600; }
 
 /* Écran principal : barre d'outils défilante en haut, carte plein écran, grille de données 2 x 3 en bas */
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--paper); }

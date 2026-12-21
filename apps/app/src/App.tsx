@@ -66,6 +66,8 @@ import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSourc
 import { ChronoSheet } from "./ChronoSheet";
 import { hiddenCount, loadHintSeen, loadMapLight, saveHintSeen, saveMapLight, type DetailLevel, type MapArea } from "./declutter";
 import { MapHint } from "./MapHint";
+import { InstallSteps } from "./InstallScreen";
+import { installableDevice } from "./install";
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
@@ -165,6 +167,8 @@ function useMedia(query: string): boolean {
 const PHONE = "(max-width: 600px)";
 /** Téléphone couché : instruments en colonne à droite, bibliothèque et réglages dans « Plus ». Même condition que dans styles.css. */
 /** Écran tactile : le mode d'emploi parle de doigts, sinon de souris. */
+/** Téléphone ou tablette où l'app n'est pas encore installée. */
+const INSTALL_DEVICE = installableDevice();
 const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 /** Durée d'affichage des boutons de la carte après un appui. */
 const MAP_UI_MS = 6000;
@@ -1973,6 +1977,12 @@ export function App() {
                   </div>
                 </div>
                 <p className="muted small">{T("warning.body")}</p>
+                {INSTALL_DEVICE && (
+                  <>
+                    <h3>{T("inst.set")}</h3>
+                    <InstallSteps lang={lang} device={INSTALL_DEVICE} />
+                  </>
+                )}
                   </>
                 )}
                 {tab === 1 && (
