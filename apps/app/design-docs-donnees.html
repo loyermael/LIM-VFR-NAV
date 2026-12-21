@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L!M VFR Nav, pages Docs et Données</title>
+<meta name="claude:search" content="Maquette des pages Docs (bibliothèque de cartes VAC, AIP, SUP AIP, rangées par terrain, avec les terrains de la route en tête) et Données (état clair de chaque donnée, une seule action de mise à jour) d'une application de navigation VFR.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--paper:#f3f1ea;--paper2:#eae7dd;--field:#fbfaf6;--ink:#15191d;--muted:#42484d;--hair:#b8b3a4;--brand:#ffd700;--signal:#c8321e;--caution:#b45f00;--fig:#0a2a66;--good:#2f6b3a;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper2);color:var(--ink);font:16px/1.45 'IBM Plex Sans','Segoe UI',Arial,sans-serif;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #1f55b8;outline-offset:2px}
+h1,h2,h3{font-family:Archivo,'Arial Narrow',sans-serif;font-stretch:75%;margin:0;line-height:1.1}
+.mono{font-family:'IBM Plex Mono',monospace}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+header.mk{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;border-bottom:2px solid var(--ink)}
+header.mk h1{font-size:22px;margin-right:auto}
+.seg{display:flex;border:2px solid var(--ink);border-radius:2px;background:var(--field)}
+.seg button{border:0;background:none;min-height:44px;padding:0 14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#wrap{display:grid;min-height:0}
+#wrap.phone{place-items:center;padding:12px}
+#app{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;height:100%;width:100%;background:var(--paper)}
+#wrap.phone #app{width:390px;height:min(844px,100%);border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink)}
+nav.tb{display:flex;gap:8px;padding:6px 8px;border-bottom:2px solid var(--ink);overflow:hidden}
+nav.tb span{display:flex;align-items:center;border:1.5px solid var(--ink);border-radius:2px;background:var(--field);min-height:44px;padding:0 12px;font-weight:600;font-size:15px;flex:none}
+nav.tb span.on{background:var(--ink);color:var(--paper)}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;border-bottom:2px solid var(--ink)}
+.back{width:48px;height:48px;border:2px solid var(--ink);background:var(--field);border-radius:2px;font-size:22px;flex:none}
+.head h2{font-size:26px}
+.head .sp{margin-left:auto}
+#body{min-height:0;overflow:auto}
+.btn{min-height:48px;border:2px solid var(--ink);border-radius:2px;background:var(--field);font-weight:600;padding:0 14px;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn.main{background:var(--brand)}
+.btn.quiet{border-color:var(--hair);font-weight:500}
+.btn.sm{min-height:44px;padding:0 12px;font-size:15px}
+.field{min-height:48px;border:2px solid var(--ink);border-radius:2px;background:var(--field);padding:0 12px;width:100%}
+.ok{color:var(--good)}.warn{color:var(--caution)}.bad{color:var(--signal)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none}
+.dot.ok{background:var(--good)}.dot.warn{background:var(--caution)}.dot.bad{background:var(--signal)}.dot.none{border:2px solid var(--hair)}
+.card{background:var(--field);border:2px solid var(--ink);border-radius:2px}
+.card>h3{font-size:20px;padding:10px 12px;border-bottom:2px solid var(--ink);display:flex;gap:10px;align-items:center}
+.card>h3 .r{margin-left:auto;font:500 14px 'IBM Plex Sans',sans-serif;color:var(--muted)}
+.cardfoot{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border-top:1px solid var(--hair)}
+.note{max-width:1100px;margin:0 auto;padding:4px 16px 24px}
+
+/* ---------- DOCS ---------- */
+.docs{display:grid;grid-template-columns:400px minmax(0,1fr);height:100%;min-height:0}
+.lib{border-right:2px solid var(--ink);overflow:auto;min-height:0}
+.lib .tools{display:grid;gap:8px;padding:12px;border-bottom:1px solid var(--hair);position:sticky;top:0;background:var(--paper);z-index:1}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.filters button{min-height:40px;border:1.5px solid var(--ink);border-radius:2px;background:var(--field);padding:0 10px;font-size:15px;font-weight:600}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.grp{padding:10px 12px 2px;font:600 13px 'IBM Plex Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ad{border-top:1px solid var(--hair);padding:8px 12px 10px}
+.ad .t{display:flex;gap:10px;align-items:baseline}
+.ad .t b{font:600 17px 'IBM Plex Mono',monospace;color:var(--fig)}
+.ad .t span{font-weight:600}
+.ad .t em{margin-left:auto;font-style:normal;font-size:14px;color:var(--muted)}
+.doclist{display:grid;gap:4px;margin-top:6px}
+.doc{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;text-align:left;border:1.5px solid var(--hair);border-radius:2px;background:var(--paper);min-height:48px;padding:4px 8px}
+.doc .k{font:600 13px 'IBM Plex Mono',monospace;border:1.5px solid var(--ink);border-radius:2px;text-align:center;padding:2px 0}
+.doc .k.vac{background:var(--ink);color:var(--paper)}
+.doc .n{font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc .n small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.doc .s{display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap}
+.doc.sel{border-color:var(--ink);background:#fff6c2;box-shadow:inset 4px 0 0 var(--ink)}
+.doc.missing{border-style:dashed;background:none;color:var(--muted)}
+.doc.missing .k{border-style:dashed;border-color:var(--hair);background:none;color:var(--muted)}
+.viewer{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.vbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair)}
+.vbar h3{font-size:22px;margin-right:auto}
+.vbar h3 small{display:block;font:500 14px 'IBM Plex Sans',sans-serif;color:var(--muted)}
+.vbar .vback{display:none}
+.page{overflow:auto;min-height:0;background:#d9d5c8;display:grid;place-items:start center;padding:16px}
+.sheet{width:min(560px,100%);aspect-ratio:1/1.414;background:#fff;border:1px solid var(--hair);box-shadow:0 2px 8px #0002;position:relative;overflow:hidden}
+.sheet svg{position:absolute;inset:0;width:100%;height:100%}
+.vfoot{display:grid;grid-template-columns:repeat(3,auto) 1fr;gap:8px 12px;align-items:center;padding:10px 12px;border-top:2px solid var(--ink);background:var(--field)}
+.vfoot .lbl{font-weight:600}
+.vfoot .seg button{min-height:40px;padding:0 12px;font-size:15px}
+.vfoot .more{justify-self:end}
+.empty{max-width:560px;margin:40px auto;padding:0 16px;display:grid;gap:14px}
+.empty h3{font-size:28px}
+
+/* ---------- DONNÉES ---------- */
+.data{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.status{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 14px;background:var(--field);border:2px solid var(--ink);border-left:10px solid var(--good);border-radius:2px}
+.status.warn{border-left-color:var(--caution)}
+.status b{font-size:19px}
+.status .meta{color:var(--muted);font-size:15px}
+.status .btn{margin-left:auto}
+.wide{grid-column:1/-1}
+table.dt{width:100%;border-collapse:collapse}
+.dt th{font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px 4px}
+.dt td{border-top:1px solid var(--hair);padding:9px 12px;vertical-align:middle}
+.dt td.num{font-family:'IBM Plex Mono',monospace;text-align:right;white-space:nowrap}
+.dt th.num{text-align:right}
+.dt .when{display:flex;gap:8px;align-items:center;white-space:nowrap;font-size:15px}
+.dt .src{display:block;font-size:13px;color:var(--muted)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border-top:1px solid var(--hair)}
+.line:first-of-type{border-top:0}
+.line b{font-weight:600}
+.line .d{grid-column:1/2;color:var(--muted);font-size:14px}
+.country{display:grid;gap:12px;padding:14px}
+.country p{margin:0}
+details.adv{grid-column:1/-1}
+details.adv>summary{cursor:pointer;list-style:none;min-height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;font:600 18px Archivo,sans-serif;font-stretch:75%}
+details.adv>summary::before{content:"▸";font-size:16px}
+details.adv[open]>summary::before{content:"▾"}
+details.adv>summary .r{margin-left:auto;font:500 14px 'IBM Plex Sans',sans-serif;color:var(--muted)}
+.foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font-size:14px}
+.foot button{border:0;background:none;padding:0;min-height:44px;text-decoration:underline;color:var(--muted)}
+
+/* ---------- téléphone ---------- */
+#wrap.phone nav.tb span:nth-child(n+4){display:none}
+#wrap.phone .docs{grid-template-columns:1fr}
+#wrap.phone .docs .viewer{display:none}
+#wrap.phone .docs.open .lib{display:none}
+#wrap.phone .docs.open .viewer{display:grid}
+#wrap.phone .vfoot{grid-template-columns:auto 1fr;}
+#wrap.phone .vfoot .more{grid-column:1/-1;justify-self:stretch}
+#wrap.phone .data{grid-template-columns:1fr;padding:12px;gap:12px}
+#wrap.phone .status .btn{margin-left:0;width:100%}
+#wrap.phone .dt .src{display:none}
+#wrap.phone .dt thead{display:none}
+#wrap.phone .dt tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--hair)}
+#wrap.phone .dt td{border:0;padding:8px 12px 0}
+#wrap.phone .dt td:nth-child(2){grid-row:2;grid-column:1/-1;padding:2px 12px 8px}
+#wrap.phone .hidephone{display:none}
+@media (max-width:760px){#wrap:not(.phone) .docs{grid-template-columns:1fr}#wrap:not(.phone) .viewer{display:none}}
+.doclist.pad{padding:0 12px 8px}
+.fold{border-top:1px solid var(--hair)}
+.fhead{display:grid;grid-template-columns:18px 56px minmax(0,1fr) auto auto;gap:8px;align-items:center;width:100%;min-height:48px;border:0;background:none;text-align:left;padding:0 12px}
+.fhead b{color:var(--fig);font-size:16px}
+.fhead .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fhead .cnt{min-width:28px;text-align:center;border:1.5px solid var(--hair);border-radius:2px;font-size:13px;padding:1px 4px}
+.fhead .dot{grid-column:4}
+.fhead .cnt{grid-column:5}
+.fold.open{background:var(--field)}
+.fold.open .doclist{padding:0 12px 10px 38px}
+.tidy{display:flex;gap:10px;align-items:center;margin:8px 12px;padding:10px 12px;border:2px solid var(--ink);border-left:8px solid var(--caution);background:var(--field);border-radius:2px}
+.tidy div{display:grid}
+.tidy span{font-size:14px;color:var(--muted)}
+.tidy .btn{margin-left:auto;flex:none}
+.cty .chead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 12px 6px 0}
+.ctog{display:flex;gap:10px;align-items:center;flex:1 1 260px;min-height:48px;border:0;background:none;text-align:left;padding:0 0 0 12px}
+.ctog .cn{font:700 22px Archivo,sans-serif;font-stretch:75%}
+.ctog .ci{display:flex;gap:6px;align-items:center;font-size:14px}
+.cty .cmo{margin-left:auto}
+.cty.open .chead{border-bottom:2px solid var(--ink)}
+#wrap.phone .tidy{flex-wrap:wrap}#wrap.phone .tidy .btn{margin-left:0;width:100%}
+#wrap.phone .ctog{flex-wrap:wrap;gap:2px 10px}
+#wrap.phone .cty .chead .btn{flex:1 1 100%;margin-left:12px}
+.why{background:#fff6c2;border-bottom:2px solid var(--ink);padding:8px 14px;font-size:15px}
+.why b{font-weight:600}
+</style>
+</head>
+<body>
+<header class="mk">
+  <h1>Maquette : Docs et Données</h1>
+  <div class="seg" role="group" aria-label="Page">
+    <button aria-pressed="true" data-page="docs">Docs</button>
+    <button aria-pressed="false" data-page="data">Données</button>
+  </div>
+  <div class="seg" role="group" aria-label="État">
+    <button aria-pressed="true" data-state="full">Rempli</button>
+    <button aria-pressed="false" data-state="empty">Premier jour</button>
+  </div>
+  <div class="seg" role="group" aria-label="Écran">
+    <button aria-pressed="true" data-dev="pc">Ordinateur</button>
+    <button aria-pressed="false" data-dev="phone">Téléphone</button>
+  </div>
+</header>
+<div id="wrap">
+  <div id="app">
+    <nav class="tb"><span>Direct</span><span>Route</span><span>Avion</span><span>Météo</span><span>Vol</span><span id="tb-docs" class="on">Docs</span><span id="tb-data">Données</span><span>Réglages</span></nav>
+    <div class="head" id="head"></div>
+    <div id="body"></div>
+  </div>
+</div>
+
+<script>
+// Données d'exemple pour la maquette uniquement (noms et dates inventés, rien d'officiel).
+const ROUTE = [
+  {icao:"LFAA",name:"Terrain de départ",role:"Départ"},
+  {icao:"LFBB",name:"Terrain d'arrivée",role:"Arrivée"},
+  {icao:"LFCC",name:"Terrain de dégagement",role:"Dégagement"}
+];
+const DOCS = [
+  {id:1,icao:"LFAA",kind:"VAC",name:"Atterrissage à vue",date:"AIRAC 13/2026",geo:true,pages:2},
+  {id:2,icao:"LFAA",kind:"VAC",name:"Données",date:"AIRAC 13/2026",geo:false,pages:1},
+  {id:3,icao:"LFBB",kind:"VAC",name:"Atterrissage à vue",date:"AIRAC 09/2026",geo:true,old:true,pages:2},
+  {id:4,icao:"LFBB",kind:"SUP",name:"SUP AIP travaux piste",date:"12/2026",geo:false,pages:3},
+  {id:5,icao:"",kind:"AIP",name:"ENR 1.1 Règles générales",date:"AIRAC 13/2026",geo:false,pages:14},
+  {id:6,icao:"",kind:"AIP",name:"ENR 5.1 Zones P, R, D",date:"AIRAC 13/2026",geo:false,pages:22},
+  {id:7,icao:"",kind:"Autre",name:"Check-list avion",date:"",geo:false,pages:1},
+  {id:8,icao:"",kind:"Autre",name:"Manuel de vol",date:"",geo:false,pages:96}
+];
+// Beaucoup de terrains d'exemple, pour voir ce que donne une grosse bibliothèque.
+{const L="DEFGHIJKLMNOPQRSTUVWXYZ";let id=100;
+ for(let a=0;a<6;a++)for(let b=0;b<8;b++){const icao="LF"+L[a]+L[(b*3+a)%L.length];
+  DOCS.push({id:id++,icao,kind:"VAC",name:"Atterrissage à vue",date:"AIRAC 13/2026",geo:true,pages:2});
+  if((a+b)%3===0)DOCS.push({id:id++,icao,kind:"VAC",name:"Données",date:"AIRAC 13/2026",geo:false,pages:1});
+  if((a*b)%7===3)DOCS.push({id:id++,icao,kind:"VAC",name:"Atterrissage à vue",date:"AIRAC 06/2026",geo:true,pages:2,replaced:true});
+  if((a+2*b)%11===5)DOCS.push({id:id++,icao,kind:"SUP",name:"SUP AIP activité temporaire",date:"10/2026",geo:false,pages:2});
+ }}
+const ADNAME=i=>({LFAA:"Terrain de départ",LFBB:"Terrain d'arrivée",LFCC:"Terrain de dégagement"}[i]||"Terrain d'exemple");
+const RECENT=[3,1,104];
+const KINDS=["Tous","VAC","AIP","SUP","Autre"];
+const S={page:"docs",state:"full",dev:"pc",filter:"Tous",q:"",sel:1,open:false,show:"Auto",ads:new Set(),gen:false,clean:false,cty:new Set()};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const kindOk=d=>S.filter==="Tous"||d.kind===S.filter;
+const live=()=>DOCS.filter(d=>!(S.clean&&d.replaced));
+
+function docRow(d,showAd){
+  const st = d.replaced ? `<span class="s warn"><i class="dot warn"></i>remplacée</span>`
+    : d.old ? `<span class="s warn"><i class="dot warn"></i>ancienne</span>`
+    : d.geo ? `<span class="s ok"><i class="dot ok"></i>sur la carte</span>` : `<span class="s muted">${d.pages} p.</span>`;
+  return `<button class="doc${S.sel===d.id?" sel":""}" data-doc="${d.id}"><span class="k${d.kind==="VAC"?" vac":""}">${d.kind==="SUP"?"SUP":d.kind.toUpperCase()}</span><span class="n">${showAd&&d.icao?`<b class="mono" style="color:var(--fig)">${d.icao}</b> · `:""}${esc(d.name)}<small>${esc(d.date||"sans date")}</small></span>${st}</button>`;
+}
+function missingRow(icao){
+  return `<button class="doc missing" data-missing="${icao}"><span class="k">VAC</span><span class="n">VAC manquante<small>Toucher pour l'importer</small></span><span class="s bad"><i class="dot bad"></i></span></button>`;
+}
+function adBlock(icao,name,tag,list){
+  const kinds=list.filter(kindOk);
+  const needVac = tag && !list.some(d=>d.kind==="VAC");
+  if(!kinds.length && !(needVac && (S.filter==="Tous"||S.filter==="VAC"))) return "";
+  return `<div class="ad"><div class="t"><b>${icao||"—"}</b><span>${esc(name)}</span>${tag?`<em>${tag}</em>`:""}</div><div class="doclist">${kinds.map(d=>docRow(d)).join("")}${needVac&&(S.filter==="Tous"||S.filter==="VAC")?missingRow(icao):""}</div></div>`;
+}
+/** Une ligne repliée par terrain : code, nom, nombre de documents ; un appui la déplie. */
+function foldAd(icao,list){
+  const kinds=list.filter(kindOk); if(!kinds.length) return "";
+  const open=S.ads.has(icao), warn=kinds.some(d=>d.replaced||d.old);
+  return `<div class="fold${open?" open":""}"><button class="fhead" data-ad="${icao}"><span class="chev">${open?"▾":"▸"}</span><b class="mono">${icao}</b><span class="nm">${esc(ADNAME(icao))}</span>${warn?'<i class="dot warn" title="Édition remplacée"></i>':""}<span class="cnt mono">${kinds.length}</span></button>${open?`<div class="doclist">${kinds.map(d=>docRow(d)).join("")}</div>`:""}</div>`;
+}
+function renderDocs(){
+  const all=live();
+  const mo=Math.round(all.reduce((a,d)=>a+d.pages*0.35,0));
+  $("#head").innerHTML = `<button class="back" aria-label="Retour">←</button><h2>Docs</h2>
+    <span class="muted small hidephone">${all.length} documents · ${new Set(all.filter(d=>d.icao).map(d=>d.icao)).size} terrains · ${mo} Mo</span>
+    <button class="btn sp">⤒ Importer</button>`;
+  if(S.state==="empty"){
+    $("#head").innerHTML = `<button class="back" aria-label="Retour">←</button><h2>Docs</h2>`;
+    $("#body").innerHTML = `<div class="empty"><h3>Tes cartes, même sans réseau</h3>
+      <p>Importe les PDF téléchargés sur le site du SIA : cartes VAC, pages AIP, SUP AIP. Ils restent sur l'appareil.</p>
+      <p class="muted">Une VAC importée se place toute seule sur la carte quand c'est possible. Une nouvelle édition remplace l'ancienne.</p>
+      <button class="btn main">⤒ Importer des documents</button>
+      <div class="card"><h3>Ma route <span class="r">LFAA → LFBB</span></h3>
+        ${ROUTE.map(r=>`<div class="line"><b><span class="mono" style="color:var(--fig)">${r.icao}</span> · ${r.role}</b><span class="bad small">VAC manquante</span></div>`).join("")}
+      </div></div>`;
+    return;
+  }
+  const q=S.q.trim().toLowerCase();
+  const routeIcaos=ROUTE.map(r=>r.icao);
+  let html=`<div class="tools"><input class="field" placeholder="Chercher : LFBB, Données, SUP…" value="${esc(S.q)}" id="q">
+    <div class="filters">${KINDS.map(k=>`<button aria-pressed="${S.filter===k}" data-filter="${k}">${k==="SUP"?"SUP AIP":k} <span class="mono">${k==="Tous"?all.length:all.filter(d=>d.kind===k).length}</span></button>`).join("")}</div></div>`;
+  if(q){
+    const res=all.filter(d=>kindOk(d)&&`${d.icao} ${ADNAME(d.icao)} ${d.name} ${d.kind} ${d.date}`.toLowerCase().includes(q));
+    html+=`<div class="grp">${res.length} résultat${res.length>1?"s":""}</div><div class="doclist pad">${res.slice(0,60).map(d=>docRow(d,true)).join("")}</div>`;
+    if(!res.length) html+=`<p class="muted" style="padding:12px">Aucun document ne correspond.</p>`;
+  } else {
+    const routePart=ROUTE.map(r=>adBlock(r.icao,ADNAME(r.icao),r.role,all.filter(d=>d.icao===r.icao))).join("");
+    if(routePart) html+=`<div class="grp">Ma route · LFAA → LFBB</div>`+routePart;
+    const rep=all.filter(d=>d.replaced);
+    if(rep.length) html+=`<div class="tidy"><div><b>${rep.length} anciennes éditions</b><span>Tu as déjà la version plus récente de ces cartes. ${Math.round(rep.length*0.7)} Mo à libérer.</span></div><button class="btn sm" data-clean>Les supprimer</button></div>`;
+    const rec=RECENT.map(id=>all.find(d=>d.id===id)).filter(Boolean).filter(kindOk);
+    if(rec.length) html+=`<div class="grp">Ouverts récemment</div><div class="doclist pad">${rec.map(d=>docRow(d,true)).join("")}</div>`;
+    const others=[...new Set(all.filter(d=>d.icao&&!routeIcaos.includes(d.icao)).map(d=>d.icao))].sort();
+    const oth=others.map(i=>foldAd(i,all.filter(d=>d.icao===i))).join("");
+    if(oth) html+=`<div class="grp">Tous les terrains · ${others.length}</div>`+oth;
+    const gen=all.filter(d=>!d.icao).filter(kindOk);
+    if(gen.length) html+=`<div class="grp">Général</div><div class="fold${S.gen?" open":""}"><button class="fhead" data-gen><span class="chev">${S.gen?"▾":"▸"}</span><b class="mono">AIP</b><span class="nm">AIP, manuels, check-lists</span><span class="cnt mono">${gen.length}</span></button>${S.gen?`<div class="doclist">${gen.map(d=>docRow(d)).join("")}</div>`:""}</div>`;
+  }
+  const d=DOCS.find(x=>x.id===S.sel)||DOCS[0];
+  const viewer=`<div class="viewer">
+    <div class="vbar">
+      <h3>${d.icao?d.icao+" · ":""}${esc(d.name)}<small>${d.kind==="SUP"?"SUP AIP":d.kind} · ${esc(d.date||"sans date")}${d.old?' · <span class="warn">une édition plus récente existe peut-être : vérifie sur le SIA</span>':""}${d.replaced?' · <span class="warn">remplacée par l\'édition 13/2026</span>':""}</small></h3>
+      <span class="mono small">1 / ${d.pages}</span>
+      <button class="btn sm" aria-label="Page suivante">›</button>
+      <button class="btn sm" aria-label="Zoom moins">−</button><button class="btn sm" aria-label="Zoom plus">+</button>
+    </div>
+    <div class="page"><div class="sheet">${sheetSvg(d)}</div></div>
+    <div class="vfoot">${d.geo?`<span class="lbl">Sur la carte</span><div class="seg" role="group" aria-label="Afficher sur la carte">${["Auto","Oui","Non"].map(v=>`<button aria-pressed="${S.show===v}" data-show="${v}">${v}</button>`).join("")}</div><span class="muted small hidephone">Auto : visible en approche</span>`
+      : `<span class="lbl">Pas encore sur la carte</span><button class="btn sm">Placer sur la carte</button><span></span>`}
+      <button class="btn sm quiet more">⋯ Nom, type, date, supprimer</button></div>
+  </div>`;
+  if(S.dev==="phone"&&S.open) $("#head").innerHTML=`<button class="back" aria-label="Retour à la liste" data-close>←</button><h2>Docs</h2>`;
+  const sc=$(".lib")?.scrollTop||0;
+  $("#body").innerHTML=`<div class="docs${S.open?" open":""}"><div class="lib">${html}</div>${viewer}</div>`;
+  $(".lib").scrollTop=sc;
+  const qi=$("#q"); if(qi){qi.oninput=e=>{S.q=e.target.value;renderDocs();const n=$("#q");n.focus();n.setSelectionRange(n.value.length,n.value.length)}}
+}
+function sheetSvg(d){
+  if(d.kind!=="VAC") return `<svg viewBox="0 0 100 141"><text x="8" y="14" font-size="5" font-family="Archivo" font-weight="700">${esc(d.name)}</text>${Array.from({length:22},(_,i)=>`<rect x="8" y="${22+i*5}" width="${60+((i*37)%25)}" height="1.6" fill="#c9c5b8"/>`).join("")}<text x="8" y="136" font-size="3" fill="#888">Exemple de maquette, pas un document officiel</text></svg>`;
+  return `<svg viewBox="0 0 100 141"><rect x="6" y="6" width="88" height="10" fill="none" stroke="#15191d" stroke-width=".5"/><text x="9" y="13" font-size="4.5" font-family="Archivo" font-weight="700">${d.icao} · ATTERRISSAGE À VUE</text>
+  <g stroke="#9aa6b2" stroke-width=".3" fill="none">${Array.from({length:7},(_,i)=>`<path d="M6 ${30+i*14} Q50 ${22+i*14} 94 ${34+i*14}"/>`).join("")}</g>
+  <rect x="30" y="62" width="40" height="5" transform="rotate(-24 50 64)" fill="#15191d"/>
+  <circle cx="50" cy="64" r="22" fill="none" stroke="#c8321e" stroke-width=".5" stroke-dasharray="2 1.5"/>
+  <path d="M20 100 L38 80 M70 46 L84 30" stroke="#0a2a66" stroke-width=".6" marker-end=""/>
+  <text x="8" y="136" font-size="3" fill="#888">Exemple de maquette, pas une carte officielle</text></svg>`;
+}
+
+const COUNTRIES=[
+  {code:"FR",name:"France",mo:"7,7",state:"warn",info:"installé · 1 donnée à rafraîchir",rows:[
+    ["Espaces aériens","openAIP","il y a 2 jours","ok","2,1"],
+    ["Terrains","openAIP","il y a 2 jours","ok","1,4"],
+    ["Balises, points de report","openAIP","il y a 2 jours","ok","0,6"],
+    ["Obstacles (AIP)","SIA","il y a 31 jours","warn","2,3"],
+    ["Activités aériennes","openAIP","il y a 2 jours","ok","0,4"],
+    ["Points cotés","indicatifs","il y a 2 jours","ok","0,9"]]},
+  {code:"BE",name:"Belgique",mo:"2,4",state:"none",info:"pas téléchargé",rows:[["Espaces aériens","openAIP","—","none","0,9"],["Terrains","openAIP","—","none","0,6"],["Balises, points de report","openAIP","—","none","0,3"],["Obstacles","openAIP","—","none","0,6"]]},
+  {code:"CH",name:"Suisse",mo:"3,1",state:"none",info:"pas téléchargé",rows:[["Espaces aériens","openAIP","—","none","1,4"],["Terrains","openAIP","—","none","0,7"],["Balises, points de report","openAIP","—","none","0,4"],["Obstacles","openAIP","—","none","0,6"]]}
+];
+function countryCard(c,empty){
+  const inst=!empty&&c.state!=="none", open=S.cty.has(c.code);
+  const st=inst?c.state:"none";
+  const btn=inst?`<button class="btn sm" data-noop>↻ Mettre à jour</button>`:`<button class="btn sm${empty&&c.code==="FR"?" main":""}" data-noop>⤓ Télécharger</button>`;
+  return `<div class="card cty${open?" open":""}">
+    <div class="chead"><button class="ctog" data-cty="${c.code}" aria-expanded="${open}"><span class="chev">${open?"▾":"▸"}</span><span class="cn">${c.name}</span><span class="ci ${st==="none"?"muted":st}"><i class="dot ${st}"></i>${inst?c.info:"pas téléchargé"}</span></button><span class="mono small cmo">${c.mo} Mo</span>${btn}</div>
+    ${open?`<table class="dt"><thead><tr><th>Donnée</th><th>Mise à jour</th><th class="num">Mo</th></tr></thead><tbody>
+      ${c.rows.map(r=>{const s=inst?r[3]:"none";return `<tr><td>${r[0]}<span class="src">${r[1]}</span></td><td><span class="when ${s==="none"?"muted":s}"><i class="dot ${s}"></i>${inst?r[2]+(s==="warn"?" · à rafraîchir":""):"pas téléchargé"}</span></td><td class="num">${r[4]}</td></tr>`}).join("")}
+      </tbody></table>${inst?`<div class="cardfoot"><button class="btn sm quiet">Retirer ${c.code==="FR"?"la France":c.name}</button></div>`:""}`:""}
+  </div>`;
+}
+function renderData(){
+  $("#head").innerHTML=`<button class="back" aria-label="Retour">←</button><h2>Données</h2><span class="muted small sp hidephone">186 Mo sur l'appareil</span>`;
+  const empty=S.state==="empty";
+  const pays=`<div class="grp wide" style="padding:0">Pays</div>${COUNTRIES.map(c=>`<div class="wide">${countryCard(c,empty)}</div>`).join("")}
+    <p class="muted small wide" style="margin:-6px 0 0">Belgique et Suisse sont des exemples : la liste réelle vient du serveur de données.</p>`;
+  if(empty){
+    $("#body").innerHTML=`<div class="data">
+      <div class="status warn wide"><div><b>Aucune donnée aéronautique</b><div class="meta">La carte n'affiche ni espaces ni terrains tant qu'aucun pays n'est téléchargé. Ensuite, tout se met à jour tout seul.</div></div></div>
+      ${pays}
+      <div class="foot"><button>Sources et licences</button><button>Adresse du serveur de données</button></div></div>`;
+    return;
+  }
+  $("#body").innerHTML=`<div class="data">
+    <div class="status warn"><div><b>1 donnée à rafraîchir : Obstacles (France)</b><div class="meta">Le reste est à jour · cycle AIRAC en cours 13/2026 · vérifié il y a 5 min</div></div><button class="btn main">↻ Tout mettre à jour</button></div>
+    ${pays}
+
+    <div class="card"><h3>Météo et NOTAM <span class="r">automatique</span></h3>
+      <div class="line"><b>METAR, TAF, SIGMET</b><span class="when ok" style="display:flex;gap:8px;align-items:center"><i class="dot ok"></i>il y a 3 min</span><span class="d">Se met à jour toute seule quand il y a du réseau.</span></div>
+      <div class="line"><b>NOTAM</b><span class="when ok" style="display:flex;gap:8px;align-items:center"><i class="dot ok"></i>il y a 12 min</span><span class="d">Pour la route et ses terrains.</span></div>
+    </div>
+
+    <div class="card"><h3>Fond de carte hors ligne</h3>
+      <div class="line"><b>Ouest de la France</b><span class="mono small">84 Mo</span><span class="d">Détail moyen · téléchargé le 2 nov. 2026</span></div>
+      <div class="line"><b>Autour de ma route</b><span class="mono small">23 Mo</span><span class="d">Détail fort · téléchargé le 18 déc. 2026</span></div>
+      <div class="cardfoot"><button class="btn sm">⤓ Télécharger une zone</button></div></div>
+
+    <details class="adv card"><summary>Mes fichiers <span class="r">imports à la main · 3 fichiers</span></summary>
+      <div class="line"><b>Cartes (MBTiles)</b><span class="mono small">1 carte</span><span class="d">Carte OACI 1/500 000 · visible du zoom 8 au 12</span></div>
+      <div class="line"><b>Couches perso (KML, GeoJSON)</b><span class="mono small">2</span><span class="d">Zones club, circuits</span></div>
+      <div class="line"><b>Fichiers openAIP ou météo</b><span class="mono small">0</span><span class="d">Pour remplacer les données automatiques, rarement utile.</span></div>
+      <div class="cardfoot"><button class="btn sm">⤒ Importer un fichier</button></div></details>
+
+    <div class="foot"><button>Sources et licences</button><button>Adresse du serveur de données</button></div>
+  </div>`;
+}
+
+function render(){
+  $("#wrap").className=S.dev==="phone"?"phone":"";
+  $("#tb-docs").className=S.page==="docs"?"on":"";
+  $("#tb-data").className=S.page==="data"?"on":"";
+  document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.page===S.page));
+  document.querySelectorAll("[data-state]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.state===S.state));
+  document.querySelectorAll("[data-dev]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.dev===S.dev));
+  (S.page==="docs"?renderDocs:renderData)();
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.page){S.page=b.dataset.page;S.open=false}
+  else if(b.dataset.state){S.state=b.dataset.state;S.clean=false}
+  else if(b.dataset.dev){S.dev=b.dataset.dev;S.open=false}
+  else if(b.dataset.filter) S.filter=b.dataset.filter;
+  else if(b.dataset.doc){S.sel=+b.dataset.doc;S.open=true}
+  else if(b.dataset.show) S.show=b.dataset.show;
+  else if("close" in b.dataset) S.open=false;
+  else if(b.dataset.ad){S.ads.has(b.dataset.ad)?S.ads.delete(b.dataset.ad):S.ads.add(b.dataset.ad)}
+  else if("gen" in b.dataset) S.gen=!S.gen;
+  else if("clean" in b.dataset) S.clean=true;
+  else if(b.dataset.cty){S.cty.has(b.dataset.cty)?S.cty.delete(b.dataset.cty):S.cty.add(b.dataset.cty)}
+  else return;
+  render();
+});
+render();
+</script>
+</body>
+</html>

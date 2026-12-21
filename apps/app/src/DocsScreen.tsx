@@ -8,6 +8,7 @@ import { DOC_KINDS, isPdf, newDoc, type DocKind, type DocRecord } from "./docSto
 import { RENDER_SCALE, imageSize, renderPdfPage } from "./pdfRender";
 import { Section } from "./Section";
 import { autoGeoreference, loadVacIndex } from "./vacAuto";
+import { loadRecent, pushRecent, replacedIds, routeAirfields, type RouteRole } from "./docLibrary";
 
 const KIND_KEYS: Record<DocKind, Key> = { vac: "dc.kind.vac", aip: "dc.kind.aip", sup: "dc.kind.sup", other: "dc.kind.other" };
 
@@ -197,7 +198,7 @@ function Calibrator(p: { lang: Lang; doc: DocRecord; airfield: Airfield | null; 
   );
 }
 
-function DocDetail(p: { lang: Lang; doc: DocRecord; airfields: readonly Airfield[]; onPut: (d: DocRecord) => void; onRemove: (id: string) => void; onBack: () => void }) {
+function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boolean; airfields: readonly Airfield[]; onPut: (d: DocRecord) => void; onRemove: (id: string) => void; onBack: () => void }) {
   const T = (k: Key) => t(p.lang, k);
   const d = p.doc;
   const [page, setPage] = useState(d.georef?.page ?? 1);
@@ -226,10 +227,13 @@ function DocDetail(p: { lang: Lang; doc: DocRecord; airfields: readonly Airfield
   return (
     <div className="navscreen">
       <div className="docbar">
-        <button className="has-icon" onClick={p.onBack}><Icon name="arrow-left" size={20} />{T("dc.back")}</button>
+        {p.closeOnly
+          ? <button aria-label={T("dl.close")} title={T("dl.close")} onClick={p.onBack}><Icon name="x" size={20} /></button>
+          : <button className="has-icon" onClick={p.onBack}><Icon name="arrow-left" size={20} />{T("dc.back")}</button>}
         <h3 className="doctitle">{d.icao ? `${d.icao} · ` : ""}{d.name}</h3>
       </div>
       <p className="muted small lc-meta">{T(KIND_KEYS[d.kind])}{d.sourceDate ? ` · ${d.sourceDate}` : ""}{g && <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("dc.geo.badge")}</span>}</p>
+      {p.old && <p className="stat-caution small infonote" role="status"><Icon name="diamond-alert" size={16} />{T("dl.oldDoc")}</p>}
 
       {error && <p className="error" role="alert">{T("dc.renderError")} : {error}</p>}
       {!r && !error && <p className="muted">{T("dc.rendering")}</p>}
@@ -296,6 +300,30 @@ interface DocsProps {
   onPut: (d: DocRecord) => void;
   onRemove: (id: string) => void;
   airfields: readonly Airfield[];
+  /** Points de la route en cours (pour mettre ses terrains en tête), ou vide. */
+  routePoints: readonly { position: { lat: number; lon: number } }[];
+  /** Écran large : liste et document côte à côte. */
+  wide: boolean;
+}
+
+const ROLE_KEYS: Record<RouteRole, Key> = { dep: "dl.dep", arr: "dl.arr", via: "dl.via" };
+
+/** Une ligne de document : type, nom et date, état (calée, ancienne édition). */
+function DocRow(p: { lang: Lang; d: DocRecord; sel: boolean; withIcao?: boolean; old: boolean; onOpen: (id: string) => void }) {
+  const T = (k: Key) => t(p.lang, k);
+  const d = p.d;
+  return (
+    <button className={p.sel ? "dl-row sel" : "dl-row"} onClick={() => p.onOpen(d.id)} aria-current={p.sel || undefined}>
+      <span className={d.kind === "vac" ? "dl-k vac" : "dl-k"}>{d.kind === "sup" ? "SUP" : T(KIND_KEYS[d.kind]).toUpperCase().slice(0, 5)}</span>
+      <span className="dl-n">
+        <span>{p.withIcao && d.icao ? <b className="mono dl-icao">{d.icao} · </b> : null}{d.name}</span>
+        <small>{d.sourceDate || T("dl.noDate")}</small>
+      </span>
+      {p.old ? <span className="dl-s stat-caution"><Icon name="diamond-alert" size={16} />{T("dl.old")}</span>
+        : d.georef ? <span className="dl-s stat-good"><Icon name="circle-check" size={16} />{T("dl.onMap")}</span>
+        : <span className="dl-s muted mono">{d.size < 104858 ? "< 0.1" : (d.size / 1048576).toFixed(1)} {T("dp.mb")}</span>}
+    </button>
+  );
 }
 
 /** Onglet « Documents » : bibliothèque (VAC, AIP, SUP AIP, autres), lecteur et calage des cartes. */
@@ -304,14 +332,20 @@ export function DocsTab(p: DocsProps) {
   const [filter, setFilter] = useState<DocKind | "all">("all");
   const [q, setQ] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
-  const doc = p.openId ? p.docs.find((x) => x.id === p.openId) ?? null : null;
-  if (doc) return <DocDetail lang={p.lang} doc={doc} airfields={p.airfields} onPut={p.onPut} onRemove={p.onRemove} onBack={() => p.onOpen(null)} />;
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const replaced = useMemo(() => replacedIds(p.docs), [p.docs]);
+  const onRoute = useMemo(() => routeAirfields(p.routePoints, p.airfields), [p.routePoints, p.airfields]);
+  const nameOf = (icao: string) => p.airfields.find((a) => a.icao === icao)?.name ?? "";
+  const openDoc = (id: string) => { setRecent((r) => pushRecent(r, id)); p.onOpen(id); };
+  const unfold = (k: string) => setUnfolded((cur) => { const n = new Set(cur); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
-  const shown = [...p.docs]
-    .filter((d) => (filter === "all" || d.kind === filter) && (q === "" || `${d.name} ${d.icao}`.toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => (a.icao || "~").localeCompare(b.icao || "~") || a.name.localeCompare(b.name));
-  const groups = new Map<string, DocRecord[]>();
-  for (const d of shown) groups.set(d.icao || "", [...(groups.get(d.icao || "") ?? []), d]);
+  const doc = p.openId ? p.docs.find((x) => x.id === p.openId) ?? null : null;
+  const detail = doc ? <DocDetail key={doc.id} lang={p.lang} doc={doc} old={replaced.has(doc.id)} airfields={p.airfields} onPut={p.onPut} onRemove={p.onRemove} onBack={() => p.onOpen(null)} closeOnly={p.wide} /> : null;
+  if (detail && !p.wide) return detail;
+
+  const kindOk = (d: DocRecord) => filter === "all" || d.kind === filter;
   const count = (k: DocKind | "all") => (k === "all" ? p.docs.length : p.docs.filter((d) => d.kind === k).length);
   const onFiles = (files: FileList | null) => {
     setImportError(null);
@@ -325,44 +359,112 @@ export function DocsTab(p: DocsProps) {
       }
     }
   };
-  return (
-    <div className="navscreen">
-      <label className={p.docs.length === 0 ? "filebtn has-icon btn-primary" : "filebtn has-icon"}>
-        <Icon name="upload" size={20} />{T("dc.import")}
-        <input type="file" accept=".pdf,application/pdf,image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-      </label>
+  const row = (d: DocRecord, withIcao = false) => <DocRow key={d.id} lang={p.lang} d={d} sel={d.id === p.openId} withIcao={withIcao} old={replaced.has(d.id)} onOpen={openDoc} />;
+  const sorted = [...p.docs].sort((a, b) => a.name.localeCompare(b.name));
+  const routeIcaos = new Set(onRoute.map((r) => r.icao));
+  const needle = q.trim().toLowerCase();
+  const found = needle ? sorted.filter((d) => kindOk(d) && `${d.icao} ${nameOf(d.icao)} ${d.name} ${d.sourceDate} ${T(KIND_KEYS[d.kind])}`.toLowerCase().includes(needle)) : [];
+  const recentDocs = recent.map((id) => p.docs.find((d) => d.id === id)).filter((d): d is DocRecord => !!d && kindOk(d));
+  const others = [...new Set(sorted.filter((d) => d.icao && !routeIcaos.has(d.icao)).map((d) => d.icao))].sort();
+  const general = sorted.filter((d) => !d.icao && kindOk(d));
+
+  const fold = (key: string, code: string, label: string, list: DocRecord[]) => {
+    if (list.length === 0) return null;
+    const open = unfolded.has(key);
+    return (
+      <div className={open ? "dl-fold open" : "dl-fold"} key={key}>
+        <button className="dl-fhead" aria-expanded={open} onClick={() => unfold(key)}>
+          <Icon name={open ? "chevron-down" : "chevron-right"} size={20} />
+          <b className="mono dl-icao">{code}</b>
+          <span className="dl-nm">{label}</span>
+          {list.some((d) => replaced.has(d.id)) ? <Icon name="diamond-alert" size={16} className="stat-caution" /> : <span />}
+          <span className="dl-cnt mono">{list.length}</span>
+        </button>
+        {open && <div className="dl-list">{list.map((d) => row(d))}</div>}
+      </div>
+    );
+  };
+
+  const lib = (
+    <div className="navscreen dlib">
+      <div className="dl-top">
+        <label className={p.docs.length === 0 ? "filebtn has-icon btn-primary" : "filebtn has-icon"}>
+          <Icon name="upload" size={20} />{T("dc.import")}
+          <input ref={fileInput} type="file" accept=".pdf,application/pdf,image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+        </label>
+        {p.docs.length > 0 && <span className="muted small">{p.docs.length} {T("dl.docs")} · {(p.docs.reduce((a, d) => a + d.size, 0) / 1048576).toFixed(0)} {T("dp.mb")}</span>}
+      </div>
       {importError && <p className="error" role="alert">{importError}</p>}
       {p.docs.length === 0 && <p className="muted">{T("dc.none")}</p>}
       {p.docs.length > 0 && (
-        <>
+        <div className="dl-tools">
+          <input className="field" type="search" value={q} placeholder={T("dl.searchPh")} aria-label={T("dc.search")} onChange={(e) => setQ(e.target.value)} />
           <div className="choices">
             {(["all", ...DOC_KINDS] as const).filter((k) => k === "all" || count(k) > 0).map((k) => (
-              <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k === "all" ? T("dc.all") : T(KIND_KEYS[k])} ({count(k)})</button>
+              <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k === "all" ? T("dc.all") : T(KIND_KEYS[k])} <span className="mono">{count(k)}</span></button>
             ))}
           </div>
-          {p.docs.length > 5 && <label className="numfield"><span>{T("dc.search")}</span><input className="field" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
-          {shown.length === 0 && <p className="muted">{T("dc.noMatch")}</p>}
-          {[...groups.entries()].map(([icao, list]) => (
-            <div key={icao || "none"}>
-              <h3>{icao || T("dc.noAirfield")}</h3>
-              {list.map((d) => (
-                <button className="doccard" key={d.id} onClick={() => p.onOpen(d.id)}>
-                  <Icon name="file-text" size={24} className="lc-icon" />
-                  <span className="lc-body">
-                    <b>{d.name}</b>
-                    <span className="muted small">
-                      {T(KIND_KEYS[d.kind])}{d.sourceDate ? ` · ${d.sourceDate}` : ""} · {(d.size / 1048576).toFixed(1)} {T("dp.mb")}
-                    </span>
-                    {d.georef && <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("dc.geo.badge")}</span>}
-                  </span>
-                  <Icon name="chevron-right" size={20} className="lc-chev" />
-                </button>
-              ))}
+        </div>
+      )}
+      {needle ? (
+        <>
+          <h3>{found.length} {T(found.length > 1 ? "dl.results" : "dl.result")}</h3>
+          {found.length === 0 ? <p className="muted">{T("dc.noMatch")}</p> : <div className="dl-list">{found.slice(0, 100).map((d) => row(d, true))}</div>}
+        </>
+      ) : (
+        <>
+          {onRoute.length > 0 && (filter === "all" || filter === "vac" || p.docs.some((d) => routeIcaos.has(d.icao) && kindOk(d))) && (
+            <>
+              <h3>{T("dl.route")}</h3>
+              {onRoute.map((r) => {
+                const list = sorted.filter((d) => d.icao === r.icao);
+                const shown = list.filter(kindOk);
+                const noVac = !list.some((d) => d.kind === "vac") && (filter === "all" || filter === "vac");
+                if (shown.length === 0 && !noVac) return null;
+                return (
+                  <div className="dl-ter" key={r.icao}>
+                    <div className="dl-th"><b className="mono dl-icao">{r.icao}</b><span>{nameOf(r.icao)}</span><em>{T(ROLE_KEYS[r.role])}</em></div>
+                    <div className="dl-list">
+                      {shown.map((d) => row(d))}
+                      {noVac && (
+                        <button className="dl-row missing" onClick={() => fileInput.current?.click()}>
+                          <span className="dl-k">VAC</span>
+                          <span className="dl-n"><span>{T("dl.noVac")}</span><small>{T("dl.noVacHint")}</small></span>
+                          <span className="dl-s dl-miss"><Icon name="triangle-alert" size={16} /></span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+          {replaced.size > 0 && (
+            <div className="dl-tidy" role="status">
+              <span><b>{replaced.size} {T(replaced.size > 1 ? "dl.oldN" : "dl.old1")}</b><span className="muted small">{T("dl.oldText")} {Math.max(0.1, p.docs.filter((d) => replaced.has(d.id)).reduce((a, d) => a + d.size, 0) / 1048576).toFixed(1)} {T("dp.mb")}.</span></span>
+              <ConfirmButton label={T("dl.oldDelete")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => { for (const id of replaced) p.onRemove(id); }} />
             </div>
-          ))}
+          )}
+          {recentDocs.length > 0 && p.docs.length > 5 && (
+            <>
+              <h3>{T("dl.recent")}</h3>
+              <div className="dl-list">{recentDocs.map((d) => row(d, true))}</div>
+            </>
+          )}
+          {others.some((i) => sorted.some((d) => d.icao === i && kindOk(d))) && <h3>{T("dl.all")} · {others.length}</h3>}
+          {others.map((i) => fold(i, i, nameOf(i) || T("dl.unknownAd"), sorted.filter((d) => d.icao === i && kindOk(d))))}
+          {general.length > 0 && <h3>{T("dl.general")}</h3>}
+          {fold("~general", "—", T("dl.generalText"), general)}
         </>
       )}
       <p className="muted small">{T("dc.note")}</p>
+    </div>
+  );
+  if (!p.wide) return lib;
+  return (
+    <div className="dl-split">
+      <div className="dl-libcol">{lib}</div>
+      <div className="dl-viewcol">{detail ?? <p className="muted dl-pick">{p.docs.length ? T("dl.pick") : ""}</p>}</div>
     </div>
   );
 }

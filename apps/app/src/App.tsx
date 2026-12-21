@@ -28,7 +28,7 @@ import { activitiesToGeoJSON, parseActivities, type ActivityDataset } from "./ac
 import { parseSpots, spotsToGeoJSON, type SpotDataset } from "./spots";
 import { parseOna, type OnaDataset } from "./obstacles";
 import { loadBasePrefs, saveBasePrefs, type BaseMapPrefs } from "./baseMaps";
-import { DataPanel } from "./DataPanel";
+import { DataFoot, DataPanel } from "./DataPanel";
 import { usePackData } from "./dataPack";
 import { useLink } from "./useLink";
 import { streamState } from "@lim/core";
@@ -2125,6 +2125,7 @@ export function App() {
             <p className="muted small">{T("overlay.formats")}</p>
             {overlayError && <p className="error" role="alert">{T("overlay.error")} — {overlayError}</p>}
                 </details>
+                <DataFoot lang={lang} pack={pack} />
               </div>
             ) : screen === "wx" && tab !== 1 ? (
               (() => {
@@ -2266,7 +2267,7 @@ export function App() {
                 onOpenSheet={() => setTab(0)}
               />
             ) : screen === "docs" ? (
-              <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} />
+              <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} routePoints={route?.points ?? []} wide={wide} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} />
             ) : screen === "traces" ? (
               <Logbook
                 lang={lang}

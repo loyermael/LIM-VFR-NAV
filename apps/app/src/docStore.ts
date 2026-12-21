@@ -56,7 +56,7 @@ export const isPdf = (d: Pick<DocRecord, "mime" | "name">): boolean => d.mime ==
 
 /** Type de document deviné d'après le nom de fichier (modifiable ensuite) : « AD-2.LFBI », « VAC », « SUP »… */
 export function guessKind(fileName: string): { kind: DocKind; icao: string } {
-  const icao = /\b(L[A-Z]{3})\b/i.exec(fileName)?.[1]?.toUpperCase() ?? "";
+  const icao = /\b(L[A-Z]{3})\b/.exec(fileName)?.[1] ?? ""; // en majuscules seulement : « check-list » n'est pas un terrain
   if (/\bSUP\b/i.test(fileName)) return { kind: "sup", icao };
   if (/VAC/i.test(fileName)) return { kind: "vac", icao };
   if (/\bAIP\b|AD[-_ ]?2/i.test(fileName)) return { kind: /AD[-_ ]?2/i.test(fileName) && icao ? "vac" : "aip", icao };
