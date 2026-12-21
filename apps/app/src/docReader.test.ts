@@ -13,6 +13,6 @@ describe("lecteur de document", () => {
   });
   it("borne le zoom", () => {
     expect(clampZoom(20)).toBe(8);
-    expect(clampZoom(0.1)).toBe(0.5);
+    expect(clampZoom(0.1)).toBe(0.2);
   });
 });

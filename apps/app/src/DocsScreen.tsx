@@ -333,6 +333,10 @@ export function DocsTab(p: DocsProps) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const fileInput = useRef<HTMLInputElement>(null);
   const replaced = useMemo(() => replacedIds(p.docs), [p.docs]);
+  // Une carte calée par l'index du SIA est forcément une VAC : répare un type resté sur « Autre ».
+  useEffect(() => {
+    for (const d of p.docs) if (d.georef?.auto && d.kind !== "vac") p.onPut({ ...d, kind: "vac" });
+  }, [p.docs]); // eslint-disable-line react-hooks/exhaustive-deps
   const onRoute = useMemo(() => routeAirfields(p.routePoints, p.airfields), [p.routePoints, p.airfields]);
   const nameOf = (icao: string) => p.airfields.find((a) => a.icao === icao)?.name ?? "";
   const openDoc = (id: string) => { setRecent((r) => pushRecent(r, id)); p.onOpen(id); };

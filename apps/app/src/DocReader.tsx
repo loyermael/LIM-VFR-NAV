@@ -5,7 +5,7 @@ import { isPdf, type DocRecord } from "./docStore";
 import { MAX_HIRES_SIDE, imageSize } from "./pdfRender";
 import { t, type Key, type Lang } from "./i18n";
 
-export const ZOOM_MIN = 0.5;
+export const ZOOM_MIN = 0.2;
 export const ZOOM_MAX = 8;
 export const clampZoom = (z: number): number => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
@@ -14,7 +14,7 @@ export function anchorScroll(scroll: { left: number; top: number }, a: { x: numb
   return { left: Math.max(0, (scroll.left + a.x) * k - a.x), top: Math.max(0, (scroll.top + a.y) * k - a.y) };
 }
 
-/** Largeur d'affichage de la première page à zoom 1 : la page entière tient dans la fenêtre. */
+/** Largeur d'affichage de la première page pour qu'elle tienne entière dans la fenêtre. */
 export function fitWidth(box: { w: number; h: number }, page: { w: number; h: number }, pad = 16): number {
   if (box.w <= 0 || box.h <= 0 || page.w <= 0 || page.h <= 0) return 0;
   return Math.max(50, Math.min(box.w - pad, ((box.h - pad) * page.w) / page.h));
@@ -102,7 +102,9 @@ export function DocReader(p: { lang: Lang; doc: DocRecord; onPage?: (n: number) 
   }, []);
 
   const first = sizes?.[0] ?? null;
-  const unit = first ? fitWidth(view, first) / first.w : 0; // pixels d'écran par point, à zoom 1
+  // Zoom 1 = pleine largeur (on lit en grand et on descend) ; « Page entière » = toute la première page visible.
+  const unit = first && view.w > 16 ? (view.w - 16) / first.w : 0; // pixels d'écran par point, à zoom 1
+  const pageZoom = first && unit > 0 ? Math.min(1, fitWidth(view, first) / (first.w * unit)) : 1;
   const shown = (s: Size) => ({ w: s.w * unit * zoom, h: s.h * unit * zoom });
   const tops: number[] = [];
   { let y = GAP; for (const s of sizes ?? []) { tops.push(y); y += shown(s).h + GAP; } }
@@ -254,7 +256,10 @@ export function DocReader(p: { lang: Lang; doc: DocRecord; onPage?: (n: number) 
       </div>
       <div className="rbar">
         <button aria-label={T("rd.zoomOut")} title={T("rd.zoomOut")} onClick={() => zoomAt(1 / 1.4)}><Icon name="minus" size={20} /></button>
-        <button className="rfit" title={T("rd.fit")} onClick={() => zoomAt(1 / zoomRef.current)}>{pct === 100 ? T("rd.fit") : `${pct} %`}</button>
+        {pageZoom < 0.97 && Math.abs(zoom - pageZoom) < 0.01
+          ? <button className="rfit" onClick={() => zoomAt(1 / zoomRef.current, 0, 0)}>{T("rd.width")}</button>
+          : <button className="rfit" onClick={() => zoomAt(pageZoom / zoomRef.current, 0, 0)}>{T("rd.fit")}</button>}
+        <span className="mono small rpct">{pct} %</span>
         <button aria-label={T("rd.zoomIn")} title={T("rd.zoomIn")} onClick={() => zoomAt(1.4)}><Icon name="plus" size={20} /></button>
         {sizes && sizes.length > 1 && <span className="mono small rpg">{T("rd.page")} {cur} / {sizes.length}</span>}
         <span className="rspace" />

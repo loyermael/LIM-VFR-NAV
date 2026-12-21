@@ -1774,3 +1774,14 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
 .rbar .rfit { min-width: 120px; }
 .rbar .rspace { flex: 1; }
 .docpanel { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--sp-3); padding-bottom: var(--sp-4); }
+
+/* ---------- Barres de défilement aux couleurs de l'app (encre sur papier, angles vifs) ---------- */
+::-webkit-scrollbar { width: 14px; height: 14px; }
+::-webkit-scrollbar-track { background: var(--paper-2); }
+::-webkit-scrollbar-thumb { background: var(--ink); border: 3px solid var(--paper-2); border-radius: 0; min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
+::-webkit-scrollbar-thumb:active { background: var(--ink); border-width: 2px; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-corner { background: var(--paper-2); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-color: var(--ink) var(--paper-2); } }
+.rbar .rpct { min-width: 52px; text-align: center; }
