@@ -133,3 +133,4 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Barres de défilement** : encre sur papier, angles vifs, partout (`::-webkit-scrollbar` ; `scrollbar-color` pour Firefox).
 - Une carte calée par l'index du SIA est toujours rangée en VAC (un type resté sur « Autre » est réparé à l'ouverture de Docs).
 - Document ouvert : une seule ligne fine au-dessus (fermer, titre, type et date, « Infos et calage »), et les boutons de zoom posés en bas sur le document : la page prend toute la hauteur.
+- Écran large, document ouvert : la ligne de titre « Docs » est masquée, le document commence sous la barre d'outils.

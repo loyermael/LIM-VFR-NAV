@@ -1809,3 +1809,6 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
   .rbar .rpct { display: none; }
 }
 .rbar .rfit { white-space: nowrap; }
+/* Écran large, document ouvert : le titre « Docs » laisse sa place au document (le bouton Docs de la barre ramène à la carte). */
+.screen:has(.dl-split .docview) > .screen-head { display: none; }
+.screen:has(.dl-split .docview) { padding-top: var(--sp-2); }
