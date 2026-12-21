@@ -2088,7 +2088,7 @@ export function App() {
             {aeroProblems.map((m, i) => (
               <p className="error" role="alert" key={i}>{T("aero.problem")} — {m}</p>
             ))}
-                    {(aspSet || aptSet) && <ConfirmButton label={T("aero.remove")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => removeAero(null)} />}
+                    {(aspSet || aptSet) && <ConfirmButton label={T("aero.remove")} confirmLabel={T("tr.confirmDelete")} onConfirm={() => { for (const c of pack.installed.countries) pack.removePackage(c); removeAero(null); }} />}
             <p className="muted small">{T("aero.licence")}</p>
             <h3>{T("layers.overlays")}</h3>
             <ul>

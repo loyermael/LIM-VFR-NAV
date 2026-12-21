@@ -34,6 +34,8 @@ export const loadDatasets = (): Promise<CountryPart<Dataset>[]> =>
     return { country, data: { ...d, id } as Dataset };
   }));
 export const saveDataset = (d: Dataset, country: string = BASE_COUNTRY): Promise<IDBValidKey> => tx("datasets", "readwrite", (s) => s.put({ ...d, id: slotId(d.id, country) }));
+/** Emplacements réellement présents sur l'appareil (`airspaces`, `airspaces@es`…). */
+export const storedSlots = (): Promise<string[]> => tx("datasets", "readonly", (s) => s.getAllKeys()).then((k) => k.map(String));
 export const deleteDataset = (id: Dataset["id"], country: string = BASE_COUNTRY): Promise<undefined> => tx("datasets", "readwrite", (s) => s.delete(slotId(id, country)));
 
 interface Manifest { files?: { name?: string; lastModified?: string | null }[] }

@@ -1,9 +1,9 @@
 import { Button } from "./ui/Button";
 import { ConfirmButton } from "./ui/ConfirmButton";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bboxAround, type BBox, type LatLon } from "@lim/core";
 import { t, type Key, type Lang } from "./i18n";
-import { BASE_MAPS, deleteArea, downloadArea, estimateArea, loadAreas, saveAreas, type AreaRecord, type BaseMapId } from "./baseMaps";
+import { BASE_MAPS, deleteArea, downloadArea, estimateArea, keepStoredAreas, loadAreas, saveAreas, type AreaRecord, type BaseMapId } from "./baseMaps";
 
 const mo = (n: number) => (n / 1048576).toFixed(n < 1048576 * 10 ? 1 : 0);
 const ZOOMS = [10, 12, 13, 14] as const;
@@ -24,6 +24,20 @@ export function BaseMapPanel(p: {
   const [busy, setBusy] = useState<{ done: number; total: number; bytes: number; failed: number } | null>(null);
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
   const abort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    void (async () => {
+      const known = loadAreas();
+      try {
+        const kept = await keepStoredAreas(known);
+        if (kept.length === known.length) return;
+        // relu : une zone ajoutée pendant la vérification reste
+        const lost = new Set(known.filter((a) => !kept.includes(a)).map((a) => a.id));
+        const next = loadAreas().filter((a) => !lost.has(a.id));
+        saveAreas(next);
+        setAreas(next);
+      } catch { /* cache illisible : liste inchangée */ }
+    })();
+  }, []);
 
   const bbox: BBox | null =
     zone === "view" ? p.getViewBounds()

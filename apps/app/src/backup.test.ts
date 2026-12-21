@@ -12,6 +12,10 @@ describe("sauvegarde", () => {
     expect(b.local).toEqual({ "lim.perf.v1": "{}" });
     expect(b.createdAt).toBe(5);
   });
+  it("n'annonce jamais des données ou des zones hors ligne restées sur l'autre appareil, même dans un ancien fichier", () => {
+    const local = { "lim.datapack.v1": "{}", "lim.areas.v1": "[]", "lim.dataurl.v1": "https://x", "lim.notam.apiKey": "k", "lim.theme.v1": "night" };
+    expect(parseBackup(JSON.stringify(buildBackup({ routes: [], aircraft: [], tracks: [] }, local, 1))).local).toEqual({ "lim.theme.v1": "night" });
+  });
   it("sections absentes : vides ; réglages hors « lim.* » ou non textuels écartés", () => {
     const b = parseBackup(JSON.stringify({ format: "lim-vfr-nav-backup", version: 1, local: { "lim.x": "1", autre: "2", "lim.y": 3 } }));
     expect(b.stores.routes).toEqual([]);

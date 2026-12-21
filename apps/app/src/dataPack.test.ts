@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackError, datasetsToUpdate, parseInstalled, parsePackManifest, sha256Hex, withoutCountry, type PackManifest } from "./dataPack";
+import { PackError, datasetsToUpdate, parseInstalled, parsePackManifest, sha256Hex, withoutCountry, withoutMissing, type PackManifest } from "./dataPack";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const hash = (s: string) => sha256Hex(enc(s).buffer as ArrayBuffer);
@@ -93,4 +93,14 @@ describe("France et Espagne ensemble", () => {
     expect(withoutCountry(both, "es", new Set(["weather"]))).toEqual({ countries: ["fr"], datasets: { airspaces: have, weather: have } });
     expect(withoutCountry(both, "fr", new Set(["weather"]))).toEqual({ countries: ["es"], datasets: { weather: have, "airspaces@es": have, "weather@es": have } });
   });
+});
+
+it("jeux notés installés mais absents de l'appareil : à retélécharger, une seule fois, sans toucher aux autres", () => {
+  const have = { updatedAt: "2026-12-21T00:00:00Z", checkedAt: 1 };
+  const s = { countries: ["fr", "es"], datasets: { airspaces: have, "airspaces@es": have, weather: have } };
+  const r = withoutMissing(s, ["airspaces"]);
+  expect(r.missing).toEqual(["airspaces@es"]);
+  expect(r.state).toEqual({ countries: ["fr", "es"], datasets: { airspaces: have, weather: have } });
+  expect(withoutMissing(s, ["airspaces"], new Set(["airspaces@es"])).missing).toEqual([]);
+  expect(withoutMissing(s, ["airspaces", "airspaces@es"]).state).toBe(s);
 });

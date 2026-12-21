@@ -206,6 +206,25 @@ export async function deleteArea(a: Pick<AreaRecord, "map" | "bbox" | "zmin" | "
   return n;
 }
 
+/**
+ * Zones dont les images sont vraiment sur l'appareil. Une zone est écartée si aucune des premières images de son zoom le plus fin n'y est
+ * (note recopiée d'un autre appareil, cache vidé par le navigateur) : l'annoncer disponible hors ligne serait faux.
+ */
+export async function keepStoredAreas(areas: readonly AreaRecord[], cacheOf: () => Promise<Pick<Cache, "match"> | null> = openCache): Promise<AreaRecord[]> {
+  const cache = areas.length > 0 ? await cacheOf() : null;
+  if (!cache) return [...areas];
+  const kept: AreaRecord[] = [];
+  for (const a of areas) {
+    let left = 20, found = false;
+    for (const t of tilesOf(a.bbox, a.zmax, a.zmax)) {
+      if (left-- === 0 || found) break;
+      for (const job of jobsOf(BASE_MAPS[a.map], t.z, t.x, t.y, "")) if (await cache.match(job.key)) found = true;
+    }
+    if (found) kept.push(a);
+  }
+  return kept;
+}
+
 // ---- mémoire locale : zones téléchargées et choix d'affichage
 const AREAS_KEY = "lim.areas.v1";
 const PREFS_KEY = "lim.basemap.v1";

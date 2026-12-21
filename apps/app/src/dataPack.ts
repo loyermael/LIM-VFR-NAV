@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BASE_COUNTRY, slotId, slotParts } from "./countrySlots";
+import { storedSlots } from "./datasets";
 import { AbortedError, downloadDataset, fetchJson } from "./packDownload";
 
 /**
@@ -114,6 +115,15 @@ export function parseInstalled(raw: unknown): InstalledPack {
   return { countries, datasets };
 }
 
+/** Jeux gardés dans la base « datasets » : leur présence réelle peut être vérifiée (la météo est rangée ailleurs et se renouvelle seule). */
+const STORED_IDS: readonly string[] = ["airspaces", "airfields", "navdata", "obstacles", "spots", "activities"];
+
+/** Oublie les jeux notés installés mais absents de l'appareil (réglages recopiés, base effacée par le navigateur) : ils seront retéléchargés. */
+export function withoutMissing(s: InstalledPack, stored: readonly string[], skip: ReadonlySet<string> = new Set()): { state: InstalledPack; missing: string[] } {
+  const missing = Object.keys(s.datasets).filter((slot) => STORED_IDS.includes(slotParts(slot).id) && !stored.includes(slot) && !skip.has(slot));
+  return { missing, state: missing.length === 0 ? s : { ...s, datasets: Object.fromEntries(Object.entries(s.datasets).filter(([slot]) => !missing.includes(slot))) } };
+}
+
 function load(): InstalledPack {
   try {
     return parseInstalled(JSON.parse(localStorage.getItem(STATE_KEY) ?? "null"));
@@ -193,6 +203,8 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
   const pausedUntil = useRef(0);
   /** Pays ajouté pendant une vérification : elle ne le connaît pas, il faut en relancer une ensuite. */
   const again = useRef(false);
+  /** Jeux absents déjà redemandés depuis l'ouverture : un jeu vide à la source ne doit pas être retéléchargé sans fin. */
+  const healed = useRef(new Set<string>());
   const cb = useRef(onDataset);
   cb.current = onDataset;
 
@@ -206,6 +218,11 @@ export function usePackData(baseUrlOverride: string | null, onDataset: (id: stri
     setChecking(true);
     if (manual) pausedUntil.current = 0;
     try {
+      // La note « installé » ne suffit pas : les données doivent être là. Vérifié avant le réseau, pour que l'écran dise vrai aussi hors ligne.
+      try {
+        const { state, missing } = withoutMissing(load(), await storedSlots(), healed.current);
+        if (missing.length > 0) { missing.forEach((x) => healed.current.add(x)); save(state); setInstalled(state); }
+      } catch { /* base illisible : on garde l'état connu */ }
       const m = parsePackManifest(await fetchJson(`${baseUrl.replace(/\/$/, "")}/manifest.json`, { signal: ctl.signal }));
       setManifest(m);
       setLastError(null);

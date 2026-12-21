@@ -128,3 +128,12 @@ describe("fond aéro (OpenFreeMap + relief)", () => {
     expect(store.size).toBe(0);
   });
 });
+
+it("zone hors ligne annoncée mais sans ses images : écartée ; les autres restent", async () => {
+  const { keepStoredAreas } = await import("./baseMaps");
+  const area = (id: string, map: "plan" | "aero", west: number) => ({ id, name: id, map, bbox: { west, east: west + 0.05, south: 45, north: 45.05 }, zmin: 6, zmax: 10, tiles: 1, bytes: 1, at: 1 });
+  const list = [area("ici", "plan", 4), area("ailleurs", "aero", 2)];
+  const cache = { match: async (k: unknown) => (String(k).includes("wmts") || String(k).includes("geopf") ? new Response("") : undefined) };
+  expect((await keepStoredAreas(list, async () => cache)).map((a) => a.id)).toEqual(["ici"]);
+  expect(await keepStoredAreas(list, async () => null)).toEqual(list);
+});

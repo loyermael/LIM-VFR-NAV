@@ -24,6 +24,11 @@ export function buildBackup(stores: Record<BackupStore, readonly { id: string }[
 
 /** Clé d'accès et choix propre à l'appareil (avertissement masqué) : jamais dans un fichier exporté. */
 export const isSecretKey = (k: string): boolean => k === "lim.notam.apiKey" || k === WARNING_KEY;
+/**
+ * Notes sur ce qui est téléchargé ICI (données aéro, zones de fond de carte) et adresse des données. Recopiées sans les données elles-mêmes,
+ * elles feraient croire à un autre appareil qu'il a tout : ni exportées, ni relues dans un ancien fichier.
+ */
+export const isDeviceKey = (k: string): boolean => k === "lim.datapack.v1" || k === "lim.areas.v1" || k === "lim.dataurl.v1";
 
 export class BackupError extends Error {}
 
@@ -47,7 +52,7 @@ export function parseBackup(text: string): Backup {
     stores[s] = items as { id: string }[];
   }
   const local: Record<string, string> = {};
-  for (const [k, v] of Object.entries((o.local ?? {}) as Record<string, unknown>)) if (k.startsWith("lim.") && typeof v === "string") local[k] = v;
+  for (const [k, v] of Object.entries((o.local ?? {}) as Record<string, unknown>)) if (k.startsWith("lim.") && !isSecretKey(k) && !isDeviceKey(k) && typeof v === "string") local[k] = v;
   return { format: BACKUP_FORMAT, version: 1, createdAt: typeof o.createdAt === "number" ? o.createdAt : 0, stores, local };
 }
 
@@ -59,7 +64,7 @@ export async function exportBackup(): Promise<string> {
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     const v = k === null ? null : localStorage.getItem(k);
-    if (k !== null && v !== null && k.startsWith("lim.") && !isSecretKey(k)) local[k] = v;
+    if (k !== null && v !== null && k.startsWith("lim.") && !isSecretKey(k) && !isDeviceKey(k)) local[k] = v;
   }
   return JSON.stringify(buildBackup(stores, local, Date.now()));
 }
