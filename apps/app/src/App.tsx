@@ -66,9 +66,10 @@ import { DeviceGpsSource, RouteFlightSource, SimulatedSource, type PositionSourc
 import { ChronoSheet } from "./ChronoSheet";
 import { loadHintSeen, loadMapLight, saveHintSeen, saveMapLight, type DetailLevel, type MapArea } from "./declutter";
 import { MapHint } from "./MapHint";
+import { SetGroup, SetRow } from "./SettingRows";
 import { InstallSteps } from "./InstallScreen";
 import { installDevice, installableDevice } from "./install";
-import { askPosition, useGeoPermission } from "./geoPermission";
+import { askPosition, geoWorked, saveGeoWorked, useGeoPermission, waitForTap } from "./geoPermission";
 import { DirectSheet, NavScreen, PointSheet } from "./NavScreen";
 import { SAME_PLACE_M, SNAP_PIXELS, isInRoute, snapTap, type SnapCandidate } from "./routeSnap";
 import { WindsTab } from "./WxScreen";
@@ -305,7 +306,15 @@ export function App() {
   const [gpsHelp, setGpsHelp] = useState(false);
   const geo = useGeoPermission();
   const restartGps = () => { setGpsDenied(false); setGpsError(null); setGpsHelp(false); setGpsTry((n) => n + 1); };
-  const activateGps = () => void askPosition().then((ok) => { if (ok) restartGps(); else { setGpsDenied(true); setGpsHelp(true); } });
+  const gpsWait = waitForTap(geo, geoWorked(), gpsTry > 0);
+  /** L'appel part de l'appui même, sans rien avant : c'est ce qui fait sortir la fenêtre du téléphone. Sans réponse, l'aide s'affiche. */
+  const activateGps = () => {
+    const mute = setTimeout(() => setGpsHelp(true), 10_000);
+    void askPosition().then((ok) => {
+      clearTimeout(mute);
+      if (ok) { saveGeoWorked(true); restartGps(); } else { saveGeoWorked(false); setGpsDenied(true); setGpsHelp(true); }
+    });
+  };
   useEffect(() => { if (geo.state === "granted" && gpsDenied) restartGps(); }, [geo]); // une seule relance par changement ou retour dans l'app
   const [geoid, setGeoid] = useState<Geoid | null>(null);
   const [follow, setFollow] = useState(true);
@@ -832,18 +841,20 @@ export function App() {
     const mode = sim;
     // Position externe (récepteur, simulateur) : le GPS de l'appareil n'est pas lancé.
     const routePts = simRouteKey ? (JSON.parse(simRouteKey) as LatLon[]) : [];
-    const source: PositionSource | null = extOwn
+    const source: PositionSource | null = extOwn || (mode === null && gpsWait)
       ? null
       : mode === null
         ? new DeviceGpsSource(gpsAltRef)
         : routePts.length >= 2
           ? new RouteFlightSource(routePts, () => simSpeedRef.current, mode === "loss")
           : new SimulatedSource(undefined, mode === "loss");
+    let located = false;
     source?.start(
       (f) => {
         setFix(f);
         setGpsError(null);
         setGpsDenied(false);
+        if (!located && mode === null) { located = true; saveGeoWorked(true); }
       },
       (m, denied) => { setGpsError(m); setGpsDenied(denied); },
     );
@@ -861,7 +872,7 @@ export function App() {
       document.removeEventListener("visibilitychange", onVisible);
       void lock?.release();
     };
-  }, [accepted, gpsAltRef, extOwn, sim, simRouteKey, gpsTry]);
+  }, [accepted, gpsAltRef, extOwn, sim, simRouteKey, gpsTry, gpsWait]);
 
   const status = gpsStatus(fix, now);
   const targetPoint = adhoc ? { name: adhoc.name, position: adhoc.position } : activeRoute && targetIndex !== null ? (activeRoute.points[targetIndex] ?? null) : null;
@@ -1437,16 +1448,16 @@ export function App() {
   const bar = bottomBar(mapActive, flightLatch.current);
   const lineCells = lineFields(targetPoint != null).flatMap((f) => { const c = cells.find((x) => (x.id ?? "wpt") === f); return c ? [{ ...c, key: f }] : []; });
   const toggle = (sc: Screen) => open(screen === sc ? "map" : sc);
-  /** Barre d'outils : actions sur la carte | préparer et voler | bibliothèque | réglages (`sep` = séparateur visuel avant). */
-  const toolbar: { label: Key; action: () => void; pressed?: boolean; sep?: boolean; more?: boolean; critical?: boolean; icon: IconName }[] = [
-    { icon: "navigation", label: "tb.direct", critical: true, pressed: directOpen && mapActive, action: () => { open("map"); setDirectOpen(!(directOpen && mapActive)); } },
-    { icon: "route", label: "tb.route", action: () => toggle("nav"), pressed: screen === "nav", sep: true },
+  /** Barre du haut : une page par bouton, à parts égales. `more` : rangé dans « Plus » sur téléphone. « Direct vers… » s'ouvre en touchant la case du prochain point. */
+  const toolbar: { label: Key; action: () => void; pressed?: boolean; more?: boolean; icon: IconName }[] = [
+    { icon: "map", label: "tb.map", action: () => open("map"), pressed: screen === "map" },
+    { icon: "route", label: "tb.route", action: () => toggle("nav"), pressed: screen === "nav" },
     { icon: "plane", label: "tb.aircraft", action: () => toggle("aircraft"), pressed: screen === "aircraft", more: true },
-    { icon: "cloud-sun", label: "tb.weather", action: () => toggle("wx"), pressed: screen === "wx", more: true },
-    { icon: "timer", label: "tb.timer", action: () => toggle("traces"), pressed: screen === "traces", more: true },
-    { icon: "file-text", label: "tb.docs", action: () => toggle("docs"), pressed: screen === "docs", sep: true, more: true },
+    { icon: "cloud-sun", label: "tb.weather", action: () => toggle("wx"), pressed: screen === "wx" },
+    { icon: "timer", label: "tb.timer", action: () => toggle("traces"), pressed: screen === "traces" },
+    { icon: "file-text", label: "tb.docs", action: () => toggle("docs"), pressed: screen === "docs", more: true },
     { icon: "database", label: "tb.data", action: () => toggle("data"), pressed: screen === "data", more: true },
-    { icon: "settings", label: "tb.settings", action: () => toggle("settings"), pressed: screen === "settings", sep: true, more: true },
+    { icon: "settings", label: "tb.settings", action: () => toggle("settings"), pressed: screen === "settings", more: true },
   ];
 
   /**
@@ -1512,13 +1523,13 @@ export function App() {
     <div className={bar === "grid" ? "app with-grid" : "app"}>
       <nav className="toolbar" aria-label={T("toolbar.aria")}>
         {toolbar.filter((b) => !folded(b)).map((b) => (
-          <button key={b.label} className={["has-icon", b.sep ? "sep" : "", b.critical ? "btn-critical" : ""].filter(Boolean).join(" ")} aria-pressed={b.pressed} onClick={b.action}>
+          <button key={b.label} className="has-icon" aria-pressed={b.pressed} onClick={() => { setMoreOpen(false); b.action(); }}>
             <Icon name={b.icon} size={20} />
             {T(b.label)}
           </button>
         ))}
         {fold && (
-          <button className="sep has-icon" aria-haspopup="menu" aria-expanded={moreOpen} aria-pressed={toolbar.some((b) => folded(b) && b.pressed)} onClick={() => setMoreOpen((o) => !o)}>
+          <button className="has-icon" aria-haspopup="menu" aria-expanded={moreOpen} aria-pressed={toolbar.some((b) => folded(b) && b.pressed)} onClick={() => setMoreOpen((o) => !o)}>
             <Icon name="ellipsis" size={20} />
             {T("tb.more")}
           </button>
@@ -1702,6 +1713,7 @@ export function App() {
         {gpsHelp && (
           <aside className="sheet dupsheet" role="alertdialog" aria-label={T("gps.help")}>
             <h2>{T("gps.help")}</h2>
+            <p>{T("gps.why")}</p>
             <ol className="inst-steps">{GPS_HELP.map((k) => <li key={k}>{T(k)}</li>)}</ol>
             <div className="choices">
               <Button role="primary" size="flight" icon="locate-fixed" onClick={activateGps}>{T("gps.retry")}</Button>
@@ -1922,7 +1934,7 @@ export function App() {
 
         <MapCredit key={credit} text={credit} />
         {screen !== "map" && (
-          <section className="screen" ref={screenRef}>
+          <section className={screen === "settings" ? "screen setpage" : "screen"} ref={screenRef}>
             <header className="screen-head">
               <Button icon="arrow-left" aria-label={T("back")} onClick={goBack} />
               <div className="sh-titles">
@@ -1947,93 +1959,47 @@ export function App() {
               <div className="settings">
                 {tab === 0 && (
                   <>
-                <h3>{T("set.display")}</h3>
-                <div className="unit-row" role="group" aria-label={T("set.lang")}>
-                  <div className="unit-name">{T("set.lang")}</div>
-                  <div className="choices">
-                    <button aria-pressed={lang === "fr"} onClick={() => lang !== "fr" && toggleLang()}>Français</button>
-                    <button aria-pressed={lang === "en"} onClick={() => lang !== "en" && toggleLang()}>English</button>
-                  </div>
-                </div>
-                <div className="unit-row" role="group" aria-label={T("set.theme")}>
-                  <div className="unit-name">{T("set.theme")}</div>
-                  <div className="choices">
-                    <button className="has-icon" aria-pressed={theme === "day"} onClick={() => theme !== "day" && toggleTheme()}><Icon name="sun" size={20} />{T("theme.day")}</button>
-                    <button className="has-icon" aria-pressed={theme === "night"} onClick={() => theme !== "night" && toggleTheme()}><Icon name="moon" size={20} />{T("theme.night")}</button>
-                  </div>
-                </div>
-                <div className="unit-row" role="group" aria-label={T("set.figures")}>
-                  <div className="unit-name">{T("set.figures")}</div>
-                  <div className="choices">
-                    <button aria-pressed={figuresColor} onClick={() => { setFiguresColor(true); saveFiguresColor(true); }}>{T("figures.color")}</button>
-                    <button aria-pressed={!figuresColor} onClick={() => { setFiguresColor(false); saveFiguresColor(false); }}>{T("figures.mono")}</button>
-                  </div>
-                </div>
-                <div className="unit-row" role="group" aria-label={T("fp.title")}>
-                  <div className="unit-name">{T("fp.title")}</div>
-                  <div className="choices">
-                    <button aria-pressed={flightProfile.on} onClick={() => setFlightProfile({ on: true })}>{T("fp.on")}</button>
-                    <button aria-pressed={!flightProfile.on} onClick={() => setFlightProfile({ on: false })}>{T("fp.off")}</button>
-                  </div>
-                </div>
-                <div className="unit-row" role="group" aria-label={T("fp.window")}>
-                  <div className="unit-name">{T("fp.window")}</div>
-                  <div className="choices">
-                    {windowOptionsFor(prefs).map((v, i) => (
-                      <button key={v} aria-pressed={flightProfile.windowIdx === i} onClick={() => setFlightProfile({ windowIdx: i as 0 | 1 | 2 })}>{v} {unitLabel("distance", prefs)}</button>
-                    ))}
-                  </div>
-                </div>
-                <div className="unit-row" role="group" aria-label={T("fp.showOutside")}>
-                  <div className="unit-name">{T("fp.showOutside")}</div>
-                  <div className="choices">
-                    <button aria-pressed={flightProfile.showOutside} onClick={() => setFlightProfile({ showOutside: true })}>{T("fp.yes")}</button>
-                    <button aria-pressed={!flightProfile.showOutside} onClick={() => setFlightProfile({ showOutside: false })}>{T("fp.no")}</button>
-                  </div>
-                </div>
-                <p className="muted small">{T("fp.setHelp")}</p>
-                <div className="unit-row" role="group" aria-label={T("set.warning")}>
-                  <div className="unit-name">{T("set.warning")}</div>
-                  <div className="choices">
-                    <button aria-pressed={!warningHidden} onClick={() => setWarningHidden(false)}>{T("set.warning.show")}</button>
-                    <button aria-pressed={warningHidden} onClick={() => setWarningHidden(true)}>{T("set.warning.hide")}</button>
-                  </div>
-                </div>
-                <p className="muted small">{T("warning.body")}</p>
-                {INSTALL_DEVICE && (
-                  <>
-                    <h3>{T("inst.set")}</h3>
-                    <InstallSteps lang={lang} device={INSTALL_DEVICE} />
-                  </>
-                )}
+                    <SetGroup title={T("set.general")}>
+                      <SetRow name={T("set.lang")} value={lang} onPick={toggleLang} options={[{ value: "fr", label: "Français" }, { value: "en", label: "English" }]} />
+                      <SetRow name={T("set.theme")} value={theme} onPick={toggleTheme} options={[{ value: "day", label: T("theme.day"), icon: "sun" }, { value: "night", label: T("theme.night"), icon: "moon" }]} />
+                      <SetRow name={T("set.figures")} value={figuresColor} onPick={(v) => { setFiguresColor(v); saveFiguresColor(v); }} options={[{ value: true, label: T("figures.color") }, { value: false, label: T("figures.mono") }]} />
+                      <SetRow name={T("set.warning")} help={T("set.warningHelp")} value={!warningHidden} onPick={(v) => setWarningHidden(!v)} options={[{ value: true, label: T("set.warning.show") }, { value: false, label: T("set.warning.hide") }]} />
+                    </SetGroup>
+                    <SetGroup title={T("fp.title")}>
+                      <SetRow name={T("fp.strip")} help={T("fp.setHelp")} value={flightProfile.on} onPick={(on) => setFlightProfile({ on })} options={[{ value: true, label: T("fp.on") }, { value: false, label: T("fp.off") }]} />
+                      <SetRow name={T("fp.window")} value={flightProfile.windowIdx} onPick={(windowIdx) => setFlightProfile({ windowIdx })} options={windowOptionsFor(prefs).map((v, i) => ({ value: i as 0 | 1 | 2, label: `${v} ${unitLabel("distance", prefs)}` }))} />
+                      <SetRow name={T("fp.showOutside")} value={flightProfile.showOutside} onPick={(showOutside) => setFlightProfile({ showOutside })} options={[{ value: true, label: T("fp.yes") }, { value: false, label: T("fp.no") }]} />
+                    </SetGroup>
+                    {INSTALL_DEVICE && (
+                      <section className="set-panel">
+                        <h3>{T("inst.set")}</h3>
+                        <InstallSteps lang={lang} device={INSTALL_DEVICE} />
+                      </section>
+                    )}
+                    <p className="muted small set-foot">{T("warning.body")}</p>
                   </>
                 )}
                 {tab === 1 && (
-                  <>
-                <div className="unit-row" role="group" aria-label={T("units.preset")}>
-                  <div className="unit-name">{T("units.preset")}</div>
-                  <div className="choices"><button aria-pressed={prefs.groundSpeed === "kt" && prefs.distance === "nm" && prefs.altitude === "ft"} onClick={() => { const next: UnitPrefs = { ...prefs, groundSpeed: "kt", distance: "nm", altitude: "ft" }; setPrefs(next); saveUnitPrefs(next); }}>{T("units.aviation")}</button></div>
-                </div>
-                <h3>{T("set.units")}</h3>
-                {UNIT_ROWS.map(({ field, label }) => (
-                  <div className="unit-row" key={field} role="group" aria-label={T(label)}>
-                    <div className="unit-name">{T(label)}</div>
-                    <div className="choices">
-                      {UNIT_CHOICES[field].map((choice) => (
-                        <button
-                          key={choice}
-                          aria-pressed={prefs[field] === choice}
-                          onClick={() => setUnit(field, choice as UnitPrefs[typeof field])}
-                        >
-                          {choice === "mag" || choice === "true"
-                            ? unitLabel(field as "track" | "bearing", { ...prefs, [field]: choice }, lang)
-                            : (UNIT_LABELS[choice] ?? choice)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                  </>
+                  <SetGroup title={T("set.units")}>
+                    <SetRow
+                      name={T("units.preset")}
+                      value={prefs.groundSpeed === "kt" && prefs.distance === "nm" && prefs.altitude === "ft" ? "aviation" : null}
+                      onPick={() => { const next: UnitPrefs = { ...prefs, groundSpeed: "kt", distance: "nm", altitude: "ft" }; setPrefs(next); saveUnitPrefs(next); }}
+                      options={[{ value: "aviation", label: T("units.aviation") }]}
+                    />
+                    {UNIT_ROWS.map(({ field, label }) => (
+                      <SetRow<string>
+                        key={field}
+                        name={T(label)}
+                        value={prefs[field]}
+                        onPick={(v) => setUnit(field, v as UnitPrefs[typeof field])}
+                        options={UNIT_CHOICES[field].map((choice) => ({
+                          value: choice,
+                          label: choice === "mag" || choice === "true" ? unitLabel(field as "track" | "bearing", { ...prefs, [field]: choice }, lang) : (UNIT_LABELS[choice] ?? choice),
+                        }))}
+                      />
+                    ))}
+                  </SetGroup>
                 )}
                 {tab === 2 && (
                   <>
@@ -2360,6 +2326,10 @@ export function App() {
           );
           return c.id ? (
             <button className="cell" key={i} aria-pressed={cellSheet === c.id} onClick={() => openCell(c.id as CellId)}>
+              {body}
+            </button>
+          ) : c === cells[2] ? (
+            <button className="cell" key={i} aria-pressed={directOpen} aria-label={`${c.label} : ${c.value}. ${T("direct.title")}`} onClick={() => { const was = directOpen; closePanels(); setDirectOpen(!was); }}>
               {body}
             </button>
           ) : (

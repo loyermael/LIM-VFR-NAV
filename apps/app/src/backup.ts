@@ -28,7 +28,7 @@ export const isSecretKey = (k: string): boolean => k === "lim.notam.apiKey" || k
  * Notes sur ce qui est téléchargé ICI (données aéro, zones de fond de carte) et adresse des données. Recopiées sans les données elles-mêmes,
  * elles feraient croire à un autre appareil qu'il a tout : ni exportées, ni relues dans un ancien fichier.
  */
-export const isDeviceKey = (k: string): boolean => k === "lim.datapack.v1" || k === "lim.areas.v1" || k === "lim.dataurl.v1" || k === "lim.install.v1";
+export const isDeviceKey = (k: string): boolean => k === "lim.datapack.v1" || k === "lim.areas.v1" || k === "lim.dataurl.v1" || k === "lim.install.v1" || k === "lim.geo.ok.v1";
 
 export class BackupError extends Error {}
 

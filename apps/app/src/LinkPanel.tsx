@@ -21,7 +21,7 @@ export function LinkPanel(p: { lang: Lang; config: LinkConfig; onConfig: (c: Lin
   const urlOk = validLinkUrl(c.url);
   const stream = streamState(p.stats.lastMsgMs, p.nowMs);
   return (
-    <div>
+    <div className="set-panel">
       <h3>{T("lk.title")}</h3>
       <p className="muted small">{T("lk.help")}</p>
       <div className="tgls">

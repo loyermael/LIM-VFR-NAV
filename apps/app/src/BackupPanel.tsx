@@ -23,9 +23,10 @@ export function BackupPanel(p: { lang: Lang }) {
   }, []);
   const st = backupStatus(lastMs, Date.now());
   return (
-    <div>
+    <div className="set-stack">
       <AccountPanel lang={p.lang} onAccount={setConnected} />
       {!connected && <SyncPanel lang={p.lang} />}
+      <section className="set-panel">
       <h3>{T("bk.title")}</h3>
       <div className={`bk-state ${st.level === "ok" && persisted !== false ? "ok" : "warn"}`} role="status">
         <p><b>{T("bk.last")} :</b> {st.level === "never" ? T("bk.never") : `${new Date(lastMs as number).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")} (${st.days} ${T("bk.days")})`}</p>
@@ -75,6 +76,7 @@ export function BackupPanel(p: { lang: Lang }) {
       </div>
       {msg && <p className={msg.error ? "error" : "muted small"} role={msg.error ? "alert" : "status"}>{msg.text}</p>}
       <p className="muted small">{T("bk.note")}</p>
+      </section>
     </div>
   );
 }
