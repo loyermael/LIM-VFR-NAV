@@ -232,14 +232,13 @@ function DocDetail(p: { lang: Lang; doc: DocRecord; old: boolean; closeOnly: boo
           ? <button aria-label={T("dl.close")} title={T("dl.close")} onClick={p.onBack}><Icon name="x" size={20} /></button>
           : <button className="has-icon" onClick={p.onBack}><Icon name="arrow-left" size={20} />{T("dc.back")}</button>}
         <h3 className="doctitle">{d.icao ? `${d.icao} · ` : ""}{d.name}</h3>
+        <span className="muted small docmeta">{T(KIND_KEYS[d.kind])}{d.sourceDate ? ` · ${d.sourceDate}` : ""}{g && <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("dc.geo.badge")}</span>}</span>
+        {mode === "view" && <button className="has-icon docmore" title={T("rd.more")} onClick={() => setMode("info")}><Icon name="ellipsis" size={20} /><span>{T("rd.more")}</span></button>}
       </div>
-      <p className="muted small lc-meta">{T(KIND_KEYS[d.kind])}{d.sourceDate ? ` · ${d.sourceDate}` : ""}{g && <span className="stat-good lc-stat"><Icon name="circle-check" size={16} />{T("dc.geo.badge")}</span>}</p>
       {p.old && <p className="stat-caution small infonote" role="status"><Icon name="diamond-alert" size={16} />{T("dl.oldDoc")}</p>}
 
       {mode === "view" && (
-        <DocReader lang={p.lang} doc={d} onPage={setPage}>
-          <button className="has-icon" onClick={() => setMode("info")}><Icon name="ellipsis" size={20} />{T("rd.more")}</button>
-        </DocReader>
+        <DocReader lang={p.lang} doc={d} onPage={setPage} />
       )}
       {mode === "info" && (
         <div className="docpanel">
