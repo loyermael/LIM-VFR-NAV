@@ -149,3 +149,4 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Temps restant** : « 23 min », « 1 h 05 », jamais « 22:44 » (`formatTimeToGo`). Le format avec deux-points est réservé aux heures sur la carte.
 - **VAC d'un terrain** : « Télécharger la VAC » si elle est publiée, « Aucune VAC » seulement si la liste lue ne la contient pas, « Chercher la VAC » si la liste n'est pas lue. Dans Docs, la ligne d'un terrain de la route la télécharge aussi.
 - **Carburant** : rien d'embarqué ou pas de réservoir = « À compléter » en orange, avec le minimum nécessaire. Jamais « insuffisant » ni « 0:00 » sans saisie.
+- **Rien de collé** : au moins 8 px entre deux cadres, et entre un texte et un cadre (4 px entre un intitulé et son champ, 2 px dans le log). Les sections repliables (`.foldsec`), `.windbox` et le volet Calques l'appliquent d'office. Une case à cocher (`.tgl`) va toujours dans un groupe `.tgls`.

@@ -1901,9 +1901,13 @@ export function App() {
                 <button key={b} aria-pressed={basePrefs.base === b} onClick={() => setBasePrefs({ ...basePrefs, base: b })}>{T(`bm.${b}s` as Key)}</button>
               ))}
             </div>
-            {charts.map((c) => (
-              <button className="tgl" key={c.id} aria-pressed={c.visible} onClick={() => updateChart(c.id, { visible: !c.visible })}>{c.name}</button>
-            ))}
+            {charts.length > 0 && (
+              <div className="tgls">
+                {charts.map((c) => (
+                  <button className="tgl" key={c.id} aria-pressed={c.visible} onClick={() => updateChart(c.id, { visible: !c.visible })}>{c.name}</button>
+                ))}
+              </div>
+            )}
 
             <h3>{T("lay.display")}</h3>
             {!aspSet && !aptSet && <p className="muted small">{T("lay.noAero")}</p>}
@@ -1917,8 +1921,8 @@ export function App() {
               )}
               <button className="tgl" aria-pressed={basePrefs.relief} onClick={() => setBasePrefs({ ...basePrefs, relief: !basePrefs.relief })}>{T("lay.relief")}</button>
               <button className="tgl" aria-pressed={radar !== null} onClick={() => void toggleRadar()}>{T("lay.radar")}</button>
+              {(aspSet || aptSet) && <button className="tgl" aria-pressed={mapLight} onClick={() => setMapLight(!mapLight)}>{T("lay.declutter")}</button>}
             </div>
-            {(aspSet || aptSet) && <button className="tgl" aria-pressed={mapLight} onClick={() => setMapLight(!mapLight)}>{T("lay.declutter")}</button>}
             {radar && <p className="muted small">{T("wxr.info")} {new Date(radar.time).toISOString().slice(11, 16)}Z</p>}
             {radarError && <p className="error" role="alert">{T("wxr.error")} — {radarError}</p>}
 

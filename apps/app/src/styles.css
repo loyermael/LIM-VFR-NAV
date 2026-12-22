@@ -1869,3 +1869,21 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
 .stage.split.folded .banner, .stage.split.folded .mapmsg, .stage.split.folded .mapsay, .stage.split.folded .maphint { left: 50%; }
 .stage.split.folded .maptop { right: calc(var(--sp-3) + var(--h-control) + var(--sp-2) + env(safe-area-inset-right)); }
 @media (min-width: 1100px) { .stage.split.folded .screen { left: auto; width: 600px; border-left: var(--rule-heavy); } .stage.split.folded .map { bottom: 0; } }
+
+/* Rien de collé : le contenu d'une section repliable, d'un cadre ou du volet Calques garde toujours un écart. */
+.foldsec > summary ~ :not(h3), .foldsec > div > * + :not(h3) { margin-top: var(--sp-3); }
+.foldsec > summary ~ h3, .foldsec > div > h3 { margin-top: var(--sp-5); }
+.windbox > summary ~ * { margin-top: var(--sp-2); }
+.drawer-head + .seg, .drawer .seg + .tgls { margin-top: var(--sp-3); }
+p + .tablewrap { margin-top: var(--sp-2); }
+.pkg .choices > span { flex-basis: 100%; }
+.linkbtn { margin-top: var(--sp-1); }
+.sheet > header + .choices { margin-top: var(--sp-2); }
+/* Log sur très petit écran (320 px) : la colonne suit l'écran au lieu de le dépasser. */
+.lgsheet { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.log-ac { min-width: 0; }
+/* Colonne des distances : « 139.0 » doit tenir sans être rogné. */
+@media (max-width: 699px) { .ls-table { grid-template-columns: 15% 15% 18% 17% minmax(0, 1fr); } }
+@media (max-width: 340px) { .ls-table .lt-cell:not(.lt-r) b { font-size: 15px; } .ls-table .lt-r input { font-size: 12px; padding: 0 2px; } .ls-wind table { font-size: 12px; } .ls-wind th, .ls-wind td { padding-right: var(--sp-1); } .dl-th { flex-wrap: wrap; } }
+/* Six cases sur une ligne : les points de page se rangent avant le milieu, pas sur « QNH ». */
+@media (min-width: 1100px) { .bardots { transform: translateX(calc(-100% - var(--sp-2))); } }
