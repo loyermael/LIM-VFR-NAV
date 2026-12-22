@@ -30,7 +30,9 @@ export interface FuelSheet {
   readonly onboard: number;
   /** Capacité utilisable (L) : capacité moins l'inutilisable. */
   readonly capacity: number;
-  /** Embarqué − nécessaire (L). */
+  /** Ce qu'il manque pour juger : pas de réservoir sur la fiche, ou embarqué non saisi (0). Aucun verdict ni autonomie tant que ce n'est pas rempli. */
+  readonly todo: "tank" | "onboard" | null;
+  /** Embarqué − nécessaire (L) ; null si l'embarqué n'est pas saisi. */
   readonly surplus: number | null;
   /** À l'arrivée : embarqué − roulage − trajet (L, jamais négatif) ; null si rien d'embarqué ou trajet inconnu. */
   readonly arrival: number | null;
@@ -69,7 +71,9 @@ export function computeFuelSheet(i: FuelInput): FuelSheet {
     tripLiters: trip, taxiLiters: i.plan.taxiLiters, contingencyPercent: i.plan.contingencyPercent, alternateMinutes: i.plan.alternateMinutes,
     reserveMinutes: i.plan.reserveMinutes, fuelFlowLph: flow, onboardLiters: onboard, usableCapacityLiters: capacity,
   });
-  const usable = flow === null || p.reserve === null ? null : (Math.max(0, onboard - p.taxi - p.reserve) / flow) * 3600;
+  const todo = tank === null ? "tank" : onboard <= 0 ? "onboard" : null;
+  const surplus = todo === null ? p.surplus : null;
+  const usable = todo !== null || flow === null || p.reserve === null ? null : (Math.max(0, onboard - p.taxi - p.reserve) / flow) * 3600;
   return {
     plan: i.plan,
     flow,
@@ -84,14 +88,16 @@ export function computeFuelSheet(i: FuelInput): FuelSheet {
     required: p.required,
     onboard,
     capacity,
-    surplus: p.surplus,
+    todo,
+    surplus,
     arrival: onboard > 0 && trip !== null ? Math.max(0, onboard - p.taxi - trip) : null,
     burnToLanding: trip === null ? null : p.taxi + trip,
-    enduranceTotalSec: p.endurance === null ? null : p.endurance * 3600,
+    enduranceTotalSec: todo !== null || p.endurance === null ? null : p.endurance * 3600,
     enduranceUsableSec: usable,
-    sufficient: p.sufficient,
-    overCapacity: p.overCapacity,
-    level: p.surplus === null ? null : p.surplus < 0 ? "bad" : p.surplus < i.plan.lowMarginLiters ? "caution" : "ok",
+    sufficient: todo === null ? p.sufficient : null,
+    // Capacité non renseignée (0) : on ne sait pas, donc pas de reproche
+    overCapacity: a !== null && a.fuel.capacity > 0 && p.overCapacity,
+    level: surplus === null ? null : surplus < 0 ? "bad" : surplus < i.plan.lowMarginLiters ? "caution" : "ok",
   };
 }
 
@@ -127,8 +133,8 @@ export function formatFuel(s: FuelSheet, prefs: UnitPrefs): FuelView {
   const fmt = (v: number | null) => (v === null || !Number.isFinite(v) ? "—" : `${formatQuantity("fuel", prefs, v)} ${unit}`);
   return {
     unit,
-    onboard: fmt(s.onboard),
-    capacity: fmt(s.capacity),
+    onboard: fmt(s.onboard > 0 ? s.onboard : null),
+    capacity: fmt(s.capacity > 0 ? s.capacity : null),
     trip: fmt(s.trip),
     taxi: fmt(s.taxi),
     contingency: fmt(s.contingency),

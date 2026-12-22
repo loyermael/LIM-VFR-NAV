@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_UNIT_PREFS, formatAngle, formatDuration, formatQuantity, fromSI, parseUnitPrefs, toSI, unitLabel, type UnitPrefs,
+  DEFAULT_UNIT_PREFS, formatAngle, formatDuration, formatTimeToGo, formatQuantity, fromSI, parseUnitPrefs, toSI, unitLabel, type UnitPrefs,
 } from "./display";
 import { knotsToMps, knots, feet, feetToMeters } from "./units";
 
@@ -74,6 +74,17 @@ describe("carburant et durée", () => {
     expect(fromSI("fuel", with_({ fuel: "usg" }), 3.785411784)).toBeCloseTo(1, 9);
     expect(formatQuantity("fuel", base, 38.46)).toBe("38.5");
     expect(unitLabel("fuel", with_({ fuel: "usg" }))).toBe("USG");
+  });
+  it("formatTimeToGo : jamais lisible comme une heure", () => {
+    expect(formatTimeToGo(22 * 60 + 44)).toBe("23 min");
+    expect(formatTimeToGo(3930)).toBe("1 h 06");
+    expect(formatTimeToGo(3599)).toBe("1 h 00");
+    expect(formatTimeToGo(119.6)).toBe("2 min");
+    expect(formatTimeToGo(90)).toBe("1 min 30");
+    expect(formatTimeToGo(60)).toBe("1 min");
+    expect(formatTimeToGo(45)).toBe("45 s");
+    expect(formatTimeToGo(null)).toBe("---");
+    expect(formatTimeToGo(-5)).toBe("---");
   });
   it("formatDuration", () => {
     expect(formatDuration(353)).toBe("5:53");

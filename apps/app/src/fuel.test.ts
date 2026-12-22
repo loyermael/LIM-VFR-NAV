@@ -62,6 +62,19 @@ describe("fuel.ts : fiche carburant unique", () => {
     expect(none.arrival).toBeNull();
     expect(none.onboard).toBe(0);
   });
+  it("embarqué non saisi ou avion sans réservoir : à compléter, sans verdict ni autonomie, mais le nécessaire reste donné", () => {
+    const { log } = logFor(0);
+    const none = computeFuelSheet({ log, aircraft, loads: { p: 80 }, plan: DEFAULT_FUEL_PLAN });
+    expect(none).toMatchObject({ todo: "onboard", level: null, surplus: null, sufficient: null, enduranceTotalSec: null, enduranceUsableSec: null });
+    expect(none.required).toBeGreaterThan(0);
+    const v = formatFuel(none, prefs);
+    expect([v.onboard, v.enduranceTotal, v.enduranceUsable]).toEqual(["—", "—", "—"]);
+    const noTank = computeFuelSheet({ log, aircraft: { ...aircraft, stations: aircraft.stations.filter((x) => x.kind !== "fuel") }, loads, plan: DEFAULT_FUEL_PLAN });
+    expect(noTank).toMatchObject({ todo: "tank", level: null });
+    const sheet = (capacity: number, liters: number) => computeFuelSheet({ log, aircraft: { ...aircraft, fuel: { ...aircraft.fuel, capacity } }, loads: { ...loads, [aircraft.stations.find((x) => x.kind === "fuel")!.id]: liters }, plan: DEFAULT_FUEL_PLAN });
+    expect([sheet(0, 10).overCapacity, sheet(5, 10).overCapacity]).toEqual([false, true]);
+    expect(computeFuelSheet({ log, aircraft, loads, plan: DEFAULT_FUEL_PLAN }).todo).toBeNull();
+  });
   it("formats : litres à 1 décimale, durées en h:mm", () => {
     expect(formatHm(3 * 3600 + 20 * 60)).toBe("3:20");
     expect(formatHm(59 * 60 + 40)).toBe("1:00");

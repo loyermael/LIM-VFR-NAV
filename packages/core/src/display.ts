@@ -160,6 +160,20 @@ export function formatAngle(deg: number | null): string {
   return String(r < 0 ? r + 360 : r).padStart(3, "0");
 }
 
+/**
+ * Temps restant en vol, lisible d'un coup d'œil et impossible à prendre pour une heure : « 23 min », « 1 h 05 ».
+ * Les secondes n'apparaissent que sous 2 minutes : « 1 min 30 », « 45 s ». « --- » si inconnu.
+ */
+export function formatTimeToGo(totalSeconds: number | null): string {
+  if (totalSeconds === null || !Number.isFinite(totalSeconds) || totalSeconds < 0) return "---";
+  const s = Math.round(totalSeconds);
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (s < 60) return `${s} s`;
+  if (s < 120) return s === 60 ? "1 min" : `1 min ${two(s - 60)}`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${two(m % 60)}`;
+}
+
 /** Durée lisible : « 5:53 » sous une heure, « 1:05:30 » au-delà. `null` ou non fini → « --- ». */
 export function formatDuration(totalSeconds: number | null): string {
   if (totalSeconds === null || !Number.isFinite(totalSeconds) || totalSeconds < 0) return "---";

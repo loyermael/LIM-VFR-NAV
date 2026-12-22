@@ -5,6 +5,9 @@
  */
 import { meters, trueDeg, knotsToMps, type Meters, type RoutePoint, type RouteFile, type WindPlan } from "@lim/core";
 
+/** En dessous, une route ne guide vers rien : elle ne peut pas être activée ni remplacer la route suivie. */
+export const MIN_ROUTE_POINTS = 2;
+
 export interface StoredWind {
   /** D'où vient le vent, degrés vrais. */
   readonly directionDeg: number;

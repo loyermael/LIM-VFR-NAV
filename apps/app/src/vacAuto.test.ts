@@ -58,7 +58,7 @@ describe("plusieurs cartes par PDF", () => {
 
 describe("index espagnol (ENAIRE)", () => {
   it("réunit les deux pays, garde l'éditeur, télécharge chaque PDF et rend aussi les cartes non calées", async () => {
-    const { loadVacIndex, vacsFor, downloadVacPages, plainFor, downloadPlain, indexMissing } = await import("./vacAuto");
+    const { loadVacIndex, vacsFor, downloadVacPages, plainFor, downloadPlain, indexMissing, vacAvailability } = await import("./vacAuto");
     const { sha256Hex } = await import("./dataPack");
     const pdf = (n: string) => new TextEncoder().encode(`%PDF-${n}`);
     const sha = async (n: string) => sha256Hex(pdf(n).buffer as ArrayBuffer);
@@ -83,6 +83,8 @@ describe("index espagnol (ENAIRE)", () => {
     expect(vacsFor(ix, "LETO").map((e) => e.title)).toEqual(["VAC 1", "VAC 2"]);
     expect([vacsFor(ix, "LEPA").length, vacsFor(ix, "LESJ").length]).toEqual([1, 1]);
     expect([indexMissing("LFBI"), indexMissing("LEMD")]).toEqual([true, false]);
+    // LFBI : liste française en panne, donc « on ne sait pas », jamais « aucune VAC »
+    expect(["LETO", "LEAB", "LEMD", "LFBI"].map(vacAvailability)).toEqual(["yes", "yes", "no", "unknown"]);
     const docs = await downloadVacPages(vacsFor(ix, "LETO"), () => undefined, undefined, f);
     expect(docs.map((d) => [d.name, d.sourceDate])).toEqual([["VAC LETO – VAC 1", "ENAIRE 13 JUN 2024"], ["VAC LETO – VAC 2", "ENAIRE 13 JUN 2024"]]);
     expect(plainFor("LEXX")).toEqual([]);

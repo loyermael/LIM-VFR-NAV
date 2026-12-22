@@ -18,7 +18,7 @@ import { WIND_HORIZON_H, windKey } from "./windClient";
 import type { WindForecast } from "@lim/core";
 import { t, type Key, type Lang } from "./i18n";
 import {
-  addPoint, removePoint, renamePoint, reverseRoute, setDefaultWind, setLegWind, setPointAltitude, setDepartureMs, swapPoints, toRouteFile,
+  MIN_ROUTE_POINTS, addPoint, removePoint, renamePoint, reverseRoute, setDefaultWind, setLegWind, setPointAltitude, setDepartureMs, swapPoints, toRouteFile,
   toWindPlan, type RouteRecord, type StoredWind,
 } from "./routeEdit";
 import type { StoredPerf } from "./prefs";
@@ -393,12 +393,13 @@ export function NavScreen(p: NavProps) {
                     <b>{r.name}</b>
                     <span className="muted small">
                       {r.label ? `${r.label} · ` : ""}{km} {distUnit}{r.timeSec !== null ? ` · ${minutesText(r.timeSec)}` : ""} · {ageText(r.updatedAt, Date.now(), p.lang)}
+                      {!isActive && r.pointCount < MIN_ROUTE_POINTS && <><br />{T("route.needPoints")}</>}
                     </span>
                   </button>
                   <div className="route-actions">
                     {isActive
                       ? <Button size="touch" icon="square" onClick={p.onDeactivate}>{T("route.deactivate")}</Button>
-                      : <Button size="touch" icon="play" onClick={() => p.onActivate(r.id)}>{T("route.activate")}</Button>}
+                      : <Button size="touch" icon="play" disabled={r.pointCount < MIN_ROUTE_POINTS} onClick={() => p.onActivate(r.id)}>{T("route.activate")}</Button>}
                     <Button size="touch" icon="ellipsis" aria-label={T("route.manage")} aria-haspopup="true" aria-expanded={menuId === r.id} onClick={() => setMenuId(menuId === r.id ? null : r.id)} />
                   </div>
                   {menuId === r.id && (
@@ -468,7 +469,7 @@ export function NavScreen(p: NavProps) {
               <div className="choices route-head2">
                 {isActiveRoute
                   ? <Button icon="square" onClick={p.onDeactivate}>{T("route.deactivate")}</Button>
-                  : <Button role="primary" icon="play" onClick={() => p.onActivate(route.id)}>{T("route.activate")}</Button>}
+                  : <Button role="primary" icon="play" disabled={route.points.length < MIN_ROUTE_POINTS} onClick={() => p.onActivate(route.id)}>{T("route.activate")}</Button>}
                 <Button icon="pencil" onClick={p.onDrawOnMap}>{T("nav.draw")}</Button>
                 <Button icon="ellipsis" aria-label={T("route.manage")} aria-expanded={detailMenu} onClick={() => setDetailMenu(!detailMenu)} />
               </div>
@@ -483,6 +484,7 @@ export function NavScreen(p: NavProps) {
                   ))}
                 </div>
               )}
+              {route.points.length === 1 && !isActiveRoute && <p className="muted">{T("route.needPoints")}</p>}
               {route.points.length === 0
                 ? <p className="muted">{T("nav.pointsNone")}</p>
                 : <PointList lang={p.lang} prefs={prefs} route={route} targetIndex={p.targetIndex} onRoute={p.onRoute} onDirect={p.onDirect} onUndoable={p.onUndoable} />}

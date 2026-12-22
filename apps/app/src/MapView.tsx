@@ -7,6 +7,7 @@ import { flightLevelToMeters, isAirspaceVisible, type AirspaceLimit, type GpsFix
 import { getReader, type ChartRecord } from "./charts";
 import type { Overlay } from "./overlays";
 import type { RouteRecord } from "./routeEdit";
+import { vectorLabelOffset, vectorLabels } from "./mapLayout";
 import { DAY_RASTER, nightPixels, nightRaster, nightValue } from "./mapNight";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { airfieldAt, menuDrifted } from "./tapHit";
@@ -1489,7 +1490,7 @@ export function MapView(props: MapViewProps) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const { fix, vector, trackTrue, follow, orientation } = props;
+    const { fix, vector, trackTrue, follow, orientation, editMode } = props;
 
     if (!fix) {
       planeMarker.current?.remove();
@@ -1510,12 +1511,29 @@ export function MapView(props: MapViewProps) {
     if (trackTrue !== null) planeMarker.current.setRotation(trackTrue);
 
     bubbleMarkers.current.forEach((b) => b.remove());
-    bubbleMarkers.current = vector.map((p) => {
-      const d = document.createElement("div");
-      d.className = "bubble";
-      d.textContent = String(p.minutes);
-      return new maplibregl.Marker({ element: d }).setLngLat([p.position.lon, p.position.lat]).addTo(m);
-    });
+    bubbleMarkers.current = [];
+    // Repères de temps devant l'avion : un trait en travers et « 2 min ». Jamais de ronds numérotés (réservés aux points de la route), rien pendant le tracé.
+    if (!editMode) {
+      const p0 = m.project(lngLat);
+      const ends = vector.map((v) => m.project([v.position.lon, v.position.lat]));
+      const shown = vectorLabels(ends.map((e) => Math.hypot(e.x - p0.x, e.y - p0.y)));
+      // La carte va tourner vers ce cap (suivi) : l'étiquette se place pour l'orientation d'arrivée.
+      const bearing = follow ? (orientation === "track" && trackTrue !== null ? trackTrue : 0) : m.getBearing();
+      vector.forEach((v, i) => {
+        const e = ends[i]!;
+        const track = (Math.atan2(e.x - p0.x, p0.y - e.y) * 180) / Math.PI + m.getBearing();
+        const add = (cls: string, text: string, o: maplibregl.MarkerOptions) => {
+          const d = document.createElement("div");
+          d.className = cls;
+          d.textContent = text;
+          const mk = new maplibregl.Marker({ element: d, ...o }).setLngLat([v.position.lon, v.position.lat]).addTo(m);
+          d.setAttribute("aria-hidden", "true"); // la route et la vitesse sont déjà dans les cases du bas
+          bubbleMarkers.current.push(mk);
+        };
+        add("vtick", "", { rotationAlignment: "map", pitchAlignment: "map", rotation: track });
+        if (shown[i]) add("vlabel", `${v.minutes} min`, { offset: vectorLabelOffset(track - bearing, i % 2 === 0 ? 1 : -1) });
+      });
+    }
 
     if (loaded.current) {
       const coords = [lngLat, ...vector.map((p) => [p.position.lon, p.position.lat] as [number, number])];
@@ -1535,7 +1553,7 @@ export function MapView(props: MapViewProps) {
         easing: (t) => t,
       });
     }
-  }, [props.fix, props.vector, props.trackTrue, props.follow, props.orientation]);
+  }, [props.fix, props.vector, props.trackTrue, props.follow, props.orientation, props.editMode]);
 
   // La molette zoome autour de l'avion quand la carte le suit, autour du pointeur sinon.
   const riding = props.follow && props.fix !== null && !props.editMode;

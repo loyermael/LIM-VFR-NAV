@@ -60,7 +60,8 @@ button[aria-busy='true'] { cursor: progress; opacity: 0.7; }
 
 /* Avion : seul élément en rouge signal avec les alertes (règle de la DA) */
 .plane svg { display: block; fill: var(--signal); stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; }
-.bubble { width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--signal); background: var(--paper); color: var(--ink); font-family: var(--font-mono); font-weight: 600; font-size: var(--fs-14); border-radius: 50%; pointer-events: none; }
+.vtick { width: 18px; height: 4px; background: var(--signal); box-shadow: 0 0 0 1px var(--paper); pointer-events: none; }
+.vlabel { padding: 0 3px; border: 1px solid var(--signal); background: var(--paper); color: var(--ink); font-family: var(--font-mono); font-weight: 600; font-size: var(--fs-12); line-height: 16px; white-space: nowrap; pointer-events: none; }
 .banner { position: absolute; left: 50%; top: calc(var(--sp-3) + var(--h-control) + var(--sp-2)); transform: translateX(-50%); z-index: 3; max-width: calc(100% - 2 * var(--sp-3)); padding: var(--sp-2) var(--sp-4); background: var(--field); color: var(--ink); border: var(--rule-line); border-radius: var(--r); font-family: var(--font-text); font-weight: 600; font-size: var(--fs-16); text-align: center; box-shadow: var(--shadow-pop); }
 .banner.caution { background: var(--caution); color: var(--on-caution); border-color: var(--ink); }
 .banner.info { background: var(--field); color: var(--ink); border-color: var(--ink); }
@@ -301,7 +302,7 @@ table.navlog tr.now td { font-weight: 700; background: var(--paper-2); }
 .fieldmenu .fieldmenu-center { position: absolute; transform: translate(-50%, -50%); min-width: 56px; min-height: 56px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-family: var(--font-mono); font-weight: 700; border: 3px solid var(--ink); padding: 0 var(--sp-2); }
 .fieldmenu .fieldmenu-btn { position: absolute; transform: translate(-50%, -50%); width: 84px; min-height: 64px; border-radius: var(--r); display: grid; place-items: center; gap: 0; padding: var(--sp-1); background: var(--paper); border: 2px solid var(--ink); box-shadow: var(--shadow-pop); }
 .fieldmenu .fieldmenu-icon { font-weight: 800; font-size: 20px; line-height: 1; }
-.fieldmenu .fieldmenu-label { font-size: var(--fs-12); font-weight: 600; }
+.fieldmenu .fieldmenu-label { font-size: var(--fs-12); font-weight: 600; white-space: normal; text-align: center; line-height: 1.15; }
 .fieldmenu .fieldmenu-btn.on { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 .fieldmenu .fieldmenu-btn.dim { color: var(--ink-muted); border-color: var(--ink-muted); }
 .fieldmenu .fieldmenu-pos0 { left: 0; top: -78px; }

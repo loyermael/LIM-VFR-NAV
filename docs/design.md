@@ -142,3 +142,10 @@ Maquette avant / après : `apps/app/design-panneaux.html`.
 - **Réglages** (`SettingRows.tsx`, 21/12/2026) : colonne centrée de 760 px au plus, un cadre par groupe, une ligne par réglage, choix à parts égales alignés sur la même colonne (sous le nom sur téléphone). Tout nouveau réglage passe par `SetGroup` et `SetRow`.
 - Chiffres du bas : on dit « Page 1/2 », jamais « Chiffres 1/2 ».
 - **Tracer une route** (21/12/2026) : la page d'une route garde la carte visible (même partage qu'Espaces). « Tracer » réduit le panneau à sa ligne de titre et pose les points au toucher ; « Terminer » le rouvre. Le bouton flèche de la ligne de titre réduit ou agrandit le panneau à tout moment.
+
+## Informations de vol sans équivoque (22/12/2026, après `AUDIT.md`)
+- **Activer une route** : indisponible sous deux points (`MIN_ROUTE_POINTS`), partout, avec la raison écrite. Une route vide ne remplace jamais la route suivie.
+- **Ronds numérotés** : réservés aux points de la route. Devant l'avion, des traits en travers avec « 1 min », « 2 min », « 5 min » (`vectorLabels`, `vectorLabelOffset`) ; une étiquette qui en toucherait une autre est retirée, son trait reste. Rien pendant le tracé.
+- **Temps restant** : « 23 min », « 1 h 05 », jamais « 22:44 » (`formatTimeToGo`). Le format avec deux-points est réservé aux heures sur la carte.
+- **VAC d'un terrain** : « Télécharger la VAC » si elle est publiée, « Aucune VAC » seulement si la liste lue ne la contient pas, « Chercher la VAC » si la liste n'est pas lue. Dans Docs, la ligne d'un terrain de la route la télécharge aussi.
+- **Carburant** : rien d'embarqué ou pas de réservoir = « À compléter » en orange, avec le minimum nécessaire. Jamais « insuffisant » ni « 0:00 » sans saisie.

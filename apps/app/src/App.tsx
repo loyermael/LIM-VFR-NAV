@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./ui/Icon";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ALTITUDE_UNITS, DISTANCE_UNITS, Geoid, PRESSURE_UNITS, SPEED_UNITS, SPEED_VECTOR_MINUTES, UNIT_CHOICES,
-  PressureFilter, VERTICAL_SPEED_UNITS, altitudeResult, directTo, distance, flightLevelOf, flightValues, formatAngle, formatDuration,
+  PressureFilter, VERTICAL_SPEED_UNITS, altitudeResult, directTo, distance, flightLevelOf, flightValues, formatAngle, formatTimeToGo,
   airacCycleAt, datasetFreshness, formatQuantity, type LegWindEstimate, type WindForecast, gpsStatus, hasReachedPoint, speedVector, unitLabel,
   type Airfield, type AltitudeSettings, type GpsFix, type LatLon, type Pascals, type UnitPrefs,
 } from "@lim/core";
@@ -17,7 +17,7 @@ import { deleteDataset, importAeroFiles, loadDatasets, saveDataset, type Dataset
 import { BASE_COUNTRY, fillParts, memoParts, putPart, type CountryPart } from "./countrySlots";
 import { mergeActivities, mergeAirfields, mergeAirspaces, mergeNav, mergeSpots, navPartsToGeoJSON, pickParts } from "./aeroMerge";
 import { mergeMetars, mergeTafs, newestSigmets } from "./wxMerge";
-import { addPoint, fromRouteFile, movePoint, newRoute, renamePoint, reverseRoute, setDepartureMs, setLegWind, toWindPlan, type RouteRecord } from "./routeEdit";
+import { MIN_ROUTE_POINTS, addPoint, fromRouteFile, movePoint, newRoute, renamePoint, reverseRoute, setDepartureMs, setLegWind, toWindPlan, type RouteRecord } from "./routeEdit";
 import { deleteRoute, loadActiveRouteId, loadRoutes, saveActiveRouteId, saveRoute } from "./routeStore";
 import { FormatError, isDroneZone, airspaceAhead, airspacesAlongRoute, computeNavLog, importRoute, latestTafByStation, legWindsFromForecasts, litersPerHour, meters, stationsNearRoute, type Aircraft } from "@lim/core";
 import { buildDossier } from "./dossierPdf";
@@ -37,7 +37,7 @@ import { useLink } from "./useLink";
 import { streamState } from "@lim/core";
 import { blobUrl, isPdf, useDocs } from "./docStore";
 import { renderPdfRegion } from "./pdfRender";
-import { downloadPlain, downloadVacPages, indexMissing, loadVacIndex, plainFor, vacsFor } from "./vacAuto";
+import { downloadPlain, downloadVacPages, indexMissing, loadVacIndex, plainFor, vacAvailability, vacsFor } from "./vacAuto";
 import { imageCorners, pixelToLatLon } from "@lim/core";
 import { Logbook, ReplayBar, flightSubtitle, flightTitle, type ReplayState } from "./TracesScreens";
 import { useRecorder, type FlightContext } from "./trackStore";
@@ -94,6 +94,8 @@ const SETTINGS_TABS: Key[] = ["set.tabDisplay", "set.tabUnits", "set.tabLinks", 
 const SCREEN_TITLE: Record<string, Key> = { nav: "tb.route", aircraft: "tb.aircraft", wx: "tb.weather", traces: "fb.title", data: "tb.data", docs: "tb.docs", settings: "set.title" };
 const WX_TABS: Key[] = ["wx.route", "wx.winds", "wx.stations"];
 const DOCS_TABS: Key[] = ["docs.documents"];
+/** Bouton VAC d'un terrain sans carte sur l'appareil. */
+const VAC_STATE = { yes: "download", no: "none", unknown: "search" } as const;
 /** Icône de chaque onglet (icône au-dessus du texte). Une icône = un sens : « route » = la route, etc. */
 const TAB_ICON: Partial<Record<Key, IconName>> = {
   "nav.tabRoutes": "route", "nav.log": "clipboard-list", "nav.spaces": "layers", "wx.notam": "scroll-text",
@@ -438,7 +440,7 @@ export function App() {
   };
   /** Activation demandée par l'utilisateur : en vol, remplacer une autre route active demande une confirmation. */
   const requestActivate = (id: string) => {
-    if (id === activeRouteId) return;
+    if (id === activeRouteId || (routes.find((r) => r.id === id)?.points.length ?? 0) < MIN_ROUTE_POINTS) return;
     if (activeRouteId !== null && inFlight) setReplaceAsk(id);
     else activate(id);
   };
@@ -902,17 +904,30 @@ export function App() {
   const trafficAlert = trafficView.find((x) => x.level >= 2 && !x.stale) ?? null;
   const docs = useDocs();
   const [vacMsg, setBanner] = useState<{ text: string; alert: boolean } | null>(null);
+  /** Relu quand le menu d'un terrain s'ouvre : dit si une carte est publiée, au lieu d'annoncer « Aucune VAC » sans le savoir. */
+  const [, setVacIndexRead] = useState(0);
+  useEffect(() => {
+    if (!adMenu?.airfield.icao) return;
+    let alive = true;
+    void loadVacIndex().then(() => { if (alive) setVacIndexRead((n) => n + 1); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [adMenu?.airfield.icao]);
+  /** Télécharge les cartes publiées d'un terrain ; liste vide si rien n'est publié. */
+  const downloadVacs = async (icao: string, onPercent: (text: string) => void) => {
+    const es = vacsFor(await loadVacIndex(), icao);
+    const plain = es.length === 0 ? plainFor(icao) : [];
+    if (es.length === 0 && plain.length === 0 && indexMissing(icao)) throw new Error(T("ad.vacIndex"));
+    const progress = (done: number, total: number) => onPercent(`${Math.floor((done / Math.max(1, total)) * 100)} %`);
+    const ds = es.length > 0 ? await downloadVacPages(es, progress) : [];
+    for (const e of plain) ds.push(await downloadPlain(e, progress));
+    return ds;
+  };
   const fetchVac = async (af: { icao?: string | null }) => {
     const icao = af.icao ?? "";
     try {
       setBanner({ text: `VAC ${icao} : 0 %`, alert: false });
-      const es = vacsFor(await loadVacIndex(), icao);
-      const plain = es.length === 0 ? plainFor(icao) : [];
-      if (es.length === 0 && plain.length === 0 && indexMissing(icao)) throw new Error(T("ad.vacIndex"));
-      if (es.length === 0 && plain.length === 0) { setBanner({ text: `VAC ${icao} : ${T("ad.vacNone")}`, alert: true }); open("docs"); return; }
-      const progress = (done: number, total: number) => setBanner({ text: `VAC ${icao} : ${Math.floor((done / Math.max(1, total)) * 100)} %`, alert: false });
-      const ds = es.length > 0 ? await downloadVacPages(es, progress) : [];
-      for (const e of plain) ds.push(await downloadPlain(e, progress));
+      const ds = await downloadVacs(icao, (text) => setBanner({ text: `VAC ${icao} : ${text}`, alert: false }));
+      if (ds.length === 0) { setBanner({ text: `VAC ${icao} : ${T("ad.vacNone")}`, alert: true }); open("docs"); return; }
       // la première carte (approche à vue, sinon atterrissage) s'affiche ; l'autre reste disponible dans le menu du terrain (appui sur VAC)
       ds.forEach((d, i) => docs.put({ ...d, show: i === 0 ? "on" : "off" }));
       const d = ds[0];
@@ -1425,7 +1440,7 @@ export function App() {
     { id: null, label: T("cell.wpt"), value: targetPoint?.name ?? "---" },
     { id: "alt", label: T(altSettings.mode === "fl" ? "cell.fl" : "cell.alt"), value: altValue, unit: altUnit, sub: altRef },
     { id: "brg", label: T("cell.brg"), value: direct ? formatAngle(prefs.bearing === "mag" ? direct.magneticBearing : direct.trueBearing) : "---", unit: unitLabel("bearing", prefs, lang) },
-    { id: "dist", label: T("cell.dist"), value: direct ? formatQuantity("distance", prefs, direct.distance) : "---", sub: direct ? formatDuration(direct.timeToGo) : undefined, unit: unitLabel("distance", prefs) },
+    { id: "dist", label: T("cell.dist"), value: direct ? formatQuantity("distance", prefs, direct.distance) : "---", sub: direct ? formatTimeToGo(direct.timeToGo) : undefined, unit: unitLabel("distance", prefs) },
   ];
   /** Second jeu : heures et altitude prévue. Le prochain point et l'altitude gardent leur place. */
   const onRoute = !adhoc && activeRoute !== null && targetIndex !== null;
@@ -1644,7 +1659,7 @@ export function App() {
           const anyDoc = docs.list.find((x) => af.icao && x.icao === af.icao) ?? null;
           const shownIdx = geoDocs.findIndex((d) => docCharts.some((c) => c.id === d.id));
           const shown = shownIdx >= 0;
-          const vacState = doc ? (shown ? "shown" : "hidden") : anyDoc ? "uncalibrated" : "none";
+          const vacState = doc ? (shown ? "shown" : "hidden") : anyDoc ? "uncalibrated" : !af.icao ? "none" : VAC_STATE[vacAvailability(af.icao)];
           return (
             <AdMenu
               lang={lang}
@@ -1697,7 +1712,7 @@ export function App() {
         {screen === "map" && isPreview && route && (
           <div className="routebar" role="status">
             <span className="routebar-name"><Icon name="eye" size={16} /> <b>{T("route.preview")}</b> · {route.name}</span>
-            <Button role="primary" size="touch" icon="play" onClick={() => requestActivate(route.id)}>{T("route.activate")}</Button>
+            <Button role="primary" size="touch" icon="play" disabled={route.points.length < MIN_ROUTE_POINTS} onClick={() => requestActivate(route.id)}>{T("route.activate")}</Button>
             <Button size="touch" icon="x" aria-label={T("close")} onClick={() => setPreviewRouteId(null)} />
           </div>
         )}
@@ -2266,7 +2281,7 @@ export function App() {
                 onOpenSheet={() => setTab(0)}
               />
             ) : screen === "docs" ? (
-              <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} routePoints={route?.points ?? []} wide={wide} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} />
+              <DocsTab lang={lang} docs={docs.list} airfields={aptSet?.items ?? []} routePoints={route?.points ?? []} wide={wide} openId={openDocId} onOpen={setOpenDocId} onPut={docs.put} onRemove={docs.remove} onDownloadVac={async (icao, onText) => { const ds = await downloadVacs(icao, onText); if (ds.length === 0) throw new Error(T("ad.vacNone")); for (const d of ds) docs.put(d); }} />
             ) : screen === "traces" ? (
               <Logbook
                 lang={lang}

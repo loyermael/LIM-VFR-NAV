@@ -8,6 +8,7 @@ import { StatusBanner, LevelMark } from "./ui/StatusBanner";
 import { ResultTable } from "./ui/ResultTable";
 import { InfoTip } from "./ui/InfoTip";
 import { UnitField } from "./ui/UnitField";
+import { Answer } from "./ui/Answer";
 import { fillLevel, levelOf, minMargin, niceAxis, placeLabels, worst, type Level } from "./balanceView";
 import {
   computeBalance, formatDuration, formatQuantity, fromSI, planFuel, toSI, unitLabel, validateAircraft,
@@ -587,6 +588,11 @@ export function FuelTab(p: FuelProps) {
           <div className="fp-cols">
             <div className="fp-out">
               {f.trip === null && <p className="fp-note"><Icon name="info" size={16} />{T(a.fuelFlowLph === null ? "fuel.noFlow" : "fuel.noTrip")}</p>}
+              {f.todo !== null && f.trip !== null && (
+                <Answer level="caution" title={T("fuel.state.todo")} action={f.todo === "tank" ? <Button role="primary" onClick={p.onOpenSheet}>{T("ac.goSheet")}</Button> : undefined}>
+                  {T(f.todo === "tank" ? "fuel.todoTank" : "fuel.todoOnboard").replace("{x}", fv.required)}
+                </Answer>
+              )}
               {level && (
                 <StatusBanner level={level} title={bannerTitle}>
                   <div className="fp-kpis">
@@ -609,7 +615,7 @@ export function FuelTab(p: FuelProps) {
               {fuelStation && (
                 <section className="fp-sec">
                   <h3>{T("fuel.onboardTitle")}</h3>
-                  <UnitField layout="stack" label={T("fuel.onboardField")} unit={u} decimals={dec} value={fromSI("fuel", p.prefs, f.onboard)} limit={fromSI("fuel", p.prefs, f.capacity)} onCommit={(v) => p.onLoads({ ...p.loads, [fuelStation.id]: v === null ? 0 : Math.max(0, toSI("fuel", p.prefs, v)) })} />
+                  <UnitField layout="stack" label={T("fuel.onboardField")} unit={u} decimals={dec} value={fromSI("fuel", p.prefs, f.onboard)} limit={f.capacity > 0 ? fromSI("fuel", p.prefs, f.capacity) : null} onCommit={(v) => p.onLoads({ ...p.loads, [fuelStation.id]: v === null ? 0 : Math.max(0, toSI("fuel", p.prefs, v)) })} />
                 </section>
               )}
               <InfoTip label={`${T("fuel.reserve")} : ${p.plan.reserveMinutes} min`} more={T("ui.more")}><p>{T("fuel.defaultsNote")}</p><p>{T("fuel.note")}</p></InfoTip>
@@ -646,7 +652,7 @@ export function FuelTab(p: FuelProps) {
                 <div className="fp-grp">{T("fuel.bilan")}</div>
                 <table className="fp-table bil">
                   <tbody>
-                    <tr className="big"><td>{T("fuel.onboard")}</td><td className="v">{fv.fmt(f.onboard).replace(` ${u}`, "")}</td><td className="u">{u}</td></tr>
+                    <tr className="big"><td>{T("fuel.onboard")}</td><td className="v">{fv.onboard.replace(` ${u}`, "")}</td><td className="u">{u}</td></tr>
                     <tr className="big"><td>{surplusLabel}</td><td className="v">{f.surplus === null ? "—" : fv.fmt(Math.abs(f.surplus)).replace(` ${u}`, "")}</td><td className="u">{u}</td></tr>
                     <tr><td>{T("fuel.arrival")}</td><td className="v">{fv.fmt(f.arrival).replace(` ${u}`, "")}</td><td className="u">{u}</td></tr>
                     <tr><td>{T("fuel.endurance")}</td><td className="v">{fv.enduranceTotal}</td><td className="u">h:mm</td></tr>

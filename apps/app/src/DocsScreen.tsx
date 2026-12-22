@@ -7,7 +7,7 @@ import { t, type Key, type Lang } from "./i18n";
 import { DOC_KINDS, isPdf, newDoc, type DocKind, type DocRecord } from "./docStore";
 import { RENDER_SCALE, imageSize, renderPdfPage } from "./pdfRender";
 import { Section } from "./Section";
-import { autoGeoreference, loadVacIndex } from "./vacAuto";
+import { autoGeoreference, loadVacIndex, vacAvailability } from "./vacAuto";
 import { DocReader } from "./DocReader";
 import { loadRecent, pushRecent, replacedIds, routeAirfields, type RouteRole } from "./docLibrary";
 
@@ -295,6 +295,8 @@ interface DocsProps {
   onOpen: (id: string | null) => void;
   onPut: (d: DocRecord) => void;
   onRemove: (id: string) => void;
+  /** Télécharge la VAC publiée d'un terrain et la range ici ; rejette avec un message clair si c'est impossible. */
+  onDownloadVac: (icao: string, onPercent: (text: string) => void) => Promise<void>;
   airfields: readonly Airfield[];
   /** Points de la route en cours (pour mettre ses terrains en tête), ou vide. */
   routePoints: readonly { position: { lat: number; lon: number } }[];
@@ -331,6 +333,21 @@ export function DocsTab(p: DocsProps) {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const fileInput = useRef<HTMLInputElement>(null);
+  const [vacBusy, setVacBusy] = useState<{ icao: string; text: string } | null>(null);
+  const [vacError, setVacError] = useState<{ icao: string; text: string } | null>(null);
+  const [, setVacIndexRead] = useState(false);
+  // Liste des VAC publiées : dit si une carte manquante peut se télécharger. Sans réseau, seul l'import reste proposé.
+  useEffect(() => {
+    let alive = true;
+    void loadVacIndex().then(() => { if (alive) setVacIndexRead(true); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  const getVac = async (icao: string) => {
+    setVacError(null);
+    setVacBusy({ icao, text: "0 %" });
+    try { await p.onDownloadVac(icao, (text) => setVacBusy({ icao, text })); } catch (e) { setVacError({ icao, text: e instanceof Error ? e.message : String(e) }); }
+    setVacBusy(null);
+  };
   const replaced = useMemo(() => replacedIds(p.docs), [p.docs]);
   // Une carte calée par l'index du SIA est forcément une VAC : répare un type resté sur « Autre ».
   useEffect(() => {
@@ -426,7 +443,14 @@ export function DocsTab(p: DocsProps) {
                     <div className="dl-th"><b className="mono dl-icao">{r.icao}</b><span>{nameOf(r.icao)}</span><em>{T(ROLE_KEYS[r.role])}</em></div>
                     <div className="dl-list">
                       {shown.map((d) => row(d))}
-                      {noVac && (
+                      {noVac && vacAvailability(r.icao) === "yes" && (
+                        <button className="dl-row missing" disabled={vacBusy !== null} onClick={() => void getVac(r.icao)}>
+                          <span className="dl-k">VAC</span>
+                          <span className="dl-n"><span>{T("dl.vacGet")}</span><small role="status">{vacBusy?.icao === r.icao ? vacBusy.text : vacError?.icao === r.icao ? vacError.text : T("dl.vacGetHint")}</small></span>
+                          <span className="dl-s"><Icon name="download" size={16} /></span>
+                        </button>
+                      )}
+                      {noVac && vacAvailability(r.icao) !== "yes" && (
                         <button className="dl-row missing" onClick={() => fileInput.current?.click()}>
                           <span className="dl-k">VAC</span>
                           <span className="dl-n"><span>{T("dl.noVac")}</span><small>{T("dl.noVacHint")}</small></span>

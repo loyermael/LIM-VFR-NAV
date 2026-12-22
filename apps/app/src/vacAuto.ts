@@ -114,6 +114,14 @@ export const plainFor = (icao: string): VacPlain[] => (cache?.plain ?? []).filte
 /** Vrai si l'index du pays de ce terrain n'a pas pu être lu : « pas de VAC » serait faux. */
 export const indexMissing = (icao: string): boolean => (cache?.missing ?? []).some((p) => icao.startsWith(p));
 
+/** Une carte de ce terrain est-elle publiée ? « unknown » tant que la liste n'est pas lue : ne jamais affirmer qu'il n'y en a pas. */
+export type VacAvailability = "yes" | "no" | "unknown";
+export function vacAvailability(icao: string): VacAvailability {
+  if (!cache) return "unknown";
+  if (vacsFor(cache.index, icao).length > 0 || plainFor(icao).length > 0) return "yes";
+  return indexMissing(icao) ? "unknown" : "no";
+}
+
 async function cropPng(png: Blob, x0: number, y0: number, w: number, h: number): Promise<Blob> {
   const url = URL.createObjectURL(png);
   try {

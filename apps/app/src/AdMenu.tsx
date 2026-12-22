@@ -18,7 +18,8 @@ export function AdMenu(p: {
   airfield: Airfield;
   x: number;
   y: number;
-  vacState: "shown" | "hidden" | "uncalibrated" | "none";
+  /** « download » : publiée, pas encore sur l'appareil ; « search » : liste des cartes pas encore lue ; « none » : pas de carte publiée. */
+  vacState: "shown" | "hidden" | "uncalibrated" | "download" | "search" | "none";
   onDirect: () => void;
   /** NOTAM en vigueur sur ce terrain : nombre affiché sur le bouton (0 : rien, la page dit si c'est « aucun » ou « non reçu »). */
   notamCount: number;
@@ -34,7 +35,7 @@ export function AdMenu(p: {
     { key: "notam", label: p.notamCount > 0 ? `NOTAM (${p.notamCount})` : "NOTAM", icon: "scroll-text", action: () => p.onView("notam") },
     { key: "route", label: T("ad.route"), icon: "map-pin-plus", action: p.onAddToRoute },
     { key: "weather", label: T("ad.weather"), icon: "cloud", action: () => p.onView("weather") },
-    { key: "vac", label: p.vacState === "none" ? T("ad.vacNoChart") : p.vacState === "shown" ? T("ad.vacHide") : T("ad.vac"), icon: "map", action: p.onVac, on: p.vacState === "shown", off: p.vacState === "none" },
+    { key: "vac", label: p.vacState === "none" ? T("ad.vacNoChart") : p.vacState === "download" ? T("ad.vacDownload") : p.vacState === "search" ? T("ad.vacSearch") : p.vacState === "shown" ? T("ad.vacHide") : T("ad.vac"), icon: p.vacState === "download" ? "download" : "map", action: p.onVac, on: p.vacState === "shown", off: p.vacState === "none" },
   ];
   return (
     <div className="fieldmenu" style={{ left: p.x, top: p.y }} role="menu" aria-label={`${p.airfield.icao ?? p.airfield.name}`}>
