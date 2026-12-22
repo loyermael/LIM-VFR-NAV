@@ -357,19 +357,27 @@ export function App() {
     setPrefs(next);
     saveUnitPrefs(next);
   };
-  // Page Route en plein écran, sauf l'onglet Espaces : carte et coupe côte à côte (ordinateur) ou l'une sur l'autre (téléphone).
-  // La carte quitte alors l'avion pour montrer la route ; le suivi revient en quittant l'onglet.
+  // Page Route en plein écran, sauf l'onglet Espaces et la page d'une route : carte et panneau côte à côte (ordinateur) ou l'un sur l'autre
+  // (téléphone), pour poser les points en voyant la carte. La carte quitte alors l'avion pour montrer la route ; le suivi revient en sortant.
   const spacesSplit = screen === "nav" && tab === 3;
+  const routeSplit = screen === "nav" && tab === 0 && routeView === "detail";
+  const anySplit = spacesSplit || routeSplit;
+  /** Panneau réduit à sa ligne de titre : la carte prend presque tout l'écran (tracé). */
+  const [panelFold, setPanelFold] = useState(false);
+  useEffect(() => {
+    if (!anySplit) setPanelFold(false);
+    if (!anySplit && screen !== "map") setEditMode(false); // le tracé ne survit pas à la sortie de la page de la route
+  }, [anySplit, screen]);
   const followBefore = useRef<boolean | null>(null);
   useEffect(() => {
-    if (spacesSplit) {
+    if (anySplit) {
       followBefore.current = follow;
       setFollow(false);
       const id = window.setTimeout(() => setFit((f) => ({ nonce: f.nonce + 1, force: true })), 80);
       return () => window.clearTimeout(id);
     }
     if (followBefore.current !== null) { setFollow(followBefore.current); followBefore.current = null; }
-  }, [spacesSplit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anySplit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clavier (ordinateur) : Échap ferme les fiches, le tiroir et le mode tracé.
   useEffect(() => {
@@ -1439,7 +1447,7 @@ export function App() {
 
   const tabs = screen === "nav" ? NAV_TABS : aircraftDetail ? AIRCRAFT_TABS : screen === "wx" ? WX_TABS : screen === "docs" ? DOCS_TABS : screen === "settings" ? SETTINGS_TABS : null;
   // Écran large : l'écran Route s'affiche à droite de la carte, qui reste utilisable (tracé, Direct).
-  const split = spacesSplit;
+  const split = anySplit;
   const mapActive = screen === "map" || split;
   /** Page d'une route : son nom sert de titre à l'écran. */
   const routeDetail = screen === "nav" && tab === 0 && routeView === "detail" && !!route;
@@ -1543,7 +1551,7 @@ export function App() {
         </div>
       )}
 
-      <div ref={stageRef} className={["stage", split ? "split" : "", split && !wide ? "vsplit" : "", sheetBox ? "lifted" : "", ctl === "none" ? "noctl" : ""].filter(Boolean).join(" ")}>
+      <div ref={stageRef} className={["stage", split ? "split" : "", split && !wide ? "vsplit" : "", split && panelFold ? "folded" : "", sheetBox ? "lifted" : "", ctl === "none" ? "noctl" : ""].filter(Boolean).join(" ")}>
         <MapView
           onHover={onMapHover}
           onCenter={onMapCenter}
@@ -1599,7 +1607,7 @@ export function App() {
           onMapApi={(api) => { mapApi.current = api; }}
           docFocus={docFocus}
         />
-        {split && <div className="mapcross" aria-hidden="true" />}
+        {spacesSplit && <div className="mapcross" aria-hidden="true" />}
 
         {mapActive && (
           <div className="maptop">
@@ -1951,7 +1959,13 @@ export function App() {
                   <div className="sh-sub">{route.name}{navLog ? ` · ${formatQuantity("distance", prefs, navLog.totals.distance as number)} ${unitLabel("distance", prefs)}` : ""}</div>
                 )}
               </div>
-              {routeDetail && (isPreview || route.id !== activeRouteId
+              {split && (
+                <div className="sh-fold">
+                  {routeSplit && editMode && <Button icon="circle-check" onClick={() => { setEditMode(false); setPanelFold(false); }}>{T("route.drawDone")}</Button>}
+                  <Button icon={panelFold ? "chevron-up" : "chevron-down"} aria-label={T(panelFold ? "panel.open" : "panel.fold")} aria-expanded={!panelFold} onClick={() => setPanelFold(!panelFold)} />
+                </div>
+              )}
+              {routeDetail && !panelFold && (isPreview || route.id !== activeRouteId
                 ? <span className="pvbadge">{T("route.preview")}</span>
                 : <span className="route-badge"><Icon name="route" size={16} />{T("nav.active")}</span>)}
             </header>
@@ -2223,7 +2237,7 @@ export function App() {
                 hasAero={aspSet !== null}
                 airfields={aptSet?.items ?? []}
                 targetIndex={adhoc || isPreview ? null : targetIndex}
-                onDrawOnMap={() => { open("map"); setEditMode(true); }}
+                onDrawOnMap={() => { setEditMode(true); setPanelFold(true); }}
                 onDossier={() => void makeDossier()}
                 onShowRoute={() => { setFollow(false); setFit((f) => ({ nonce: f.nonce + 1, force: true })); open("map"); }}
               />

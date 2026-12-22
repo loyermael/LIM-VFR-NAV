@@ -1855,3 +1855,16 @@ button.sp-card { width: 100%; text-align: left; font: inherit; color: inherit; c
 .setpage .set-panel .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 .setpage .set-panel .choices > * { justify-content: center; }
 .morepop button.has-icon { justify-content: flex-start; padding: 0 var(--sp-4); }
+
+/* Panneau partagé réduit à sa ligne de titre (tracé d'une route) : la carte prend le reste, sur toute la largeur. */
+.sh-fold { flex: none; margin-left: auto; display: flex; gap: var(--sp-2); }
+.stage.split.folded { --fold-h: 72px; --mapw: 100%; }
+.stage.split.folded .map { top: 0; left: 0; right: 0; bottom: var(--fold-h); }
+.stage.split.folded .screen { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: var(--fold-h); overflow: hidden; padding-top: var(--sp-3); padding-bottom: var(--sp-3); border-left: 0; border-top: var(--rule-heavy); }
+.stage.split.folded .screen > :not(.screen-head) { display: none; }
+.stage.split.folded .screen-head { border-top: 0; padding-top: 0; }
+.stage.split.folded .screen-head h2 { font-size: var(--fs-24); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage.split.folded .layersbtn { right: calc(var(--sp-3) + env(safe-area-inset-right)); }
+.stage.split.folded .banner, .stage.split.folded .mapmsg, .stage.split.folded .mapsay, .stage.split.folded .maphint { left: 50%; }
+.stage.split.folded .maptop { right: calc(var(--sp-3) + var(--h-control) + var(--sp-2) + env(safe-area-inset-right)); }
+@media (min-width: 1100px) { .stage.split.folded .screen { left: auto; width: 600px; border-left: var(--rule-heavy); } .stage.split.folded .map { bottom: 0; } }
